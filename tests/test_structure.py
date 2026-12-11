@@ -193,3 +193,30 @@ def test_the_starter_model_mentions_structure_diagrams(tmp_path):
     assert main(["init", str(tmp_path)]) == 0
     text = (tmp_path / "project.yaml").read_text(encoding="utf-8")
     assert all(f"type: {kind}" in text for kind in STRUCTURE_TYPES)
+
+
+def test_the_commented_diagrams_of_the_starter_model_are_valid_once_uncommented(tmp_path, capsys):
+    assert main(["init", str(tmp_path)]) == 0
+    path = tmp_path / "project.yaml"
+    text = path.read_text(encoding="utf-8")
+    start = text.index("# diagrams:")
+    block = "\n".join(line[2:] if line.startswith("# ") else line.lstrip("#") for line in text[start:].splitlines())
+    path.write_text(text[:start] + block + "\n", encoding="utf-8")
+    entries = yaml.safe_load(path.read_text(encoding="utf-8"))["diagrams"]
+    assert {entry["type"] for entry in entries} == set(ENTRY_TYPES)
+    capsys.readouterr()
+    assert main(["check", str(path)]) == 0
+    assert "0 errors, 0 warnings" in capsys.readouterr().out
+    for entry in entries:
+        assert main(["render", entry["type"], str(path), "--diagram-id", entry["id"],
+                     "-o", str(tmp_path / f"{entry['id']}.svg")]) == 0
+
+
+@pytest.mark.parametrize("change", [
+    lambda entry: entry["entities"][0].update(description=["not", "text"]),
+    lambda entry: entry.update(entities="owner"),
+])
+def test_a_value_of_the_wrong_shape_in_an_er_entry_is_reported_as_er_invalid(change, example_project):
+    entry = yaml.safe_load(yaml.safe_dump(SHELTER))
+    change(entry)
+    assert "er-invalid" in codes(check_entry(entry, example_project))
