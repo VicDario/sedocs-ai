@@ -24,3 +24,12 @@ def test_stick_figure_is_a_head_and_four_lines_centred_on_y():
     figure = svg.stick_figure(200, 100)
     assert figure.count("<circle") == 1 and figure.count("<line") == 4
     assert f'cy="{svg.fx(100 - svg.ACTOR_HALF_H + svg.HEAD_R)}"' in figure
+
+
+def test_drawn_width_follows_the_width_of_each_character():
+    import pytest
+    from sedocs_ai.svg import drawn_width, text_width
+    assert drawn_width("i", 10) == pytest.approx(2.22) and drawn_width("W", 10) == pytest.approx(9.44)
+    assert drawn_width("iii", 10) < drawn_width("mmm", 10)            # the estimate by count cannot tell them apart
+    assert drawn_width("client_id", 17) < text_width("client_id", 17)
+    assert drawn_width("", 17) == 0 and drawn_width("ñ日", 10) == pytest.approx(5.56 + 10)
