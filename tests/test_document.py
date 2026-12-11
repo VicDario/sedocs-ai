@@ -152,9 +152,9 @@ def test_model_blocks_need_a_model_and_uncited_sources_are_flagged(tmp_path):
 def test_example_document_builds_end_to_end(tmp_path):
     report = build_document(EXAMPLE / "document.yaml", tmp_path / "example.docx")
     info = inspect_docx(report.output)
-    assert (report.tables, report.figures, report.warnings) == (8, 3, [])
+    assert (report.tables, report.figures, report.warnings) == (8, 6, [])
     assert info["problems"] == [] and info["cited"] == ["cockburn", "omguml"]
-    assert [c["label"] for c in info["captions"]].count("Figure") == 3
+    assert [c["label"] for c in info["captions"]].count("Figure") == 6
     assert (tmp_path / ".sedocs" / "example-figure1.svg").is_file()
 
 

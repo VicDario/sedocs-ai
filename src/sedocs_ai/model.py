@@ -293,6 +293,9 @@ def validate(project: Project) -> list[Issue]:
         if flow.get("direction") not in ("in", "out"):
             error("invalid-value", f"context flow '{flow.get('label', '')}': direction must be 'in' or 'out'")
 
+    from .diagrams import check_diagrams    # imported here: that module imports this one
+    issues += check_diagrams(project)
+
     # Gaps: nothing is broken, but the model is probably incomplete.
     covered = {req for uc in project.use_cases for req in uc["requirements"]}
     for req in project.functional:

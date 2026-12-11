@@ -184,6 +184,111 @@ context:
       direction: in
       label: Delivery result
 
+# Behavior diagrams: each entry holds its own content and is drawn with
+# `sedocs render activity|state|sequence project.yaml --diagram-id <id> -o <file>`.
+diagrams:
+  - id: AD-01
+    type: activity
+    use_case: UC-1.01
+    lanes: [{id: desk, actor: receptionist}, {id: vet, actor: veterinarian}]
+    nodes:
+      - {id: start, kind: initial, lane: desk}
+      - {id: book, kind: action, text: Book the appointment, lane: desk}
+      - {id: slot, kind: decision, text: "Is the slot free?", lane: desk}
+      - {id: split, kind: fork, lane: desk}
+      - {id: remind, kind: action, text: Send a reminder to the pet owner, lane: desk}
+      - {id: prepare, kind: action, text: Prepare the exam room, lane: vet}
+      - {id: sync, kind: join, lane: vet}
+      - {id: exam, kind: action, text: Examine the pet, lane: vet}
+      - {id: treat, kind: decision, text: "Treatment needed?", lane: vet}
+      - {id: give, kind: action, text: Treat the pet, lane: vet}
+      - {id: after, kind: merge, lane: vet}
+      - {id: close, kind: action, text: Record the visit, lane: vet}
+      - {id: done, kind: final, lane: vet}
+      - {id: cancelled, kind: flow_final, lane: desk}
+    flows:
+      - {from: start, to: book}
+      - {from: book, to: slot}
+      - {from: slot, to: split, guard: slot free}
+      - {from: slot, to: book, guard: slot taken}
+      - {from: slot, to: cancelled, guard: owner cancels}
+      - {from: split, to: remind}
+      - {from: split, to: prepare}
+      - {from: remind, to: sync}
+      - {from: prepare, to: sync}
+      - {from: sync, to: exam}
+      - {from: exam, to: treat}
+      - {from: treat, to: give, guard: needed}
+      - {from: treat, to: after, guard: not needed}
+      - {from: give, to: after}
+      - {from: after, to: close}
+      - {from: close, to: done}
+
+  - id: SD-01
+    type: state
+    title: Life cycle of an appointment
+    states:
+      - id: requested
+        name: Requested
+      - id: confirmed
+        name: Confirmed
+        entry: send confirmation to the owner
+        internal:
+          - event: owner changes phone number
+            action: update contact
+      - id: checked_in
+        name: Checked in
+      - id: in_consultation
+        name: In consultation
+        entry: open medical record
+        do: record findings
+        exit: close medical record
+      - id: completed
+        name: Completed
+      - id: cancelled
+        name: Cancelled
+    transitions:
+      - {from: initial, to: requested}
+      - {from: requested, to: confirmed, event: receptionist confirms}
+      - {from: requested, to: cancelled, event: owner withdraws}
+      - {from: confirmed, to: confirmed, event: owner reschedules, action: store new date}
+      - {from: confirmed, to: cancelled, event: owner cancels, guard: more than 24 h ahead}
+      - {from: confirmed, to: checked_in, event: pet arrives}
+      - {from: checked_in, to: in_consultation, event: vet calls the pet}
+      - {from: in_consultation, to: checked_in, event: vet waits for lab results}
+      - {from: in_consultation, to: completed, event: vet closes the visit, action: issue invoice}
+      - {from: completed, to: final}
+      - {from: cancelled, to: final}
+
+  - id: SQ-01
+    type: sequence
+    title: A pet owner books an appointment for a free slot
+    use_case: UC-1.01
+    participants:
+      - {id: owner, actor: pet_owner}
+      - {id: page, name: Booking page}
+      - {id: controller, name: Booking controller}
+      - {id: calendar, name: Clinic calendar}
+    steps:
+      - {from: owner, to: page, message: choose vet and day}
+      - {from: page, to: controller, message: find free slots}
+      - {from: controller, to: calendar, message: list slots}
+      - {from: calendar, to: controller, kind: reply, message: free slots}
+      - {from: controller, to: page, kind: reply, message: slots to show}
+      - fragment: alt
+        operands:
+          - guard: owner picks a slot
+            steps:
+              - {from: owner, to: page, message: confirm slot}
+              - {from: page, to: controller, message: book slot}
+              - {from: controller, to: calendar, message: reserve slot}
+              - {from: calendar, to: controller, kind: reply, message: reserved}
+              - {from: controller, to: owner, kind: async, message: send confirmation email}
+              - {from: controller, to: page, kind: reply, message: appointment booked}
+          - guard: no slot suits the owner
+            steps:
+              - {from: page, to: owner, kind: reply, message: suggest another day}
+
 team:
   - name: Jane Doe
     role: Business analyst

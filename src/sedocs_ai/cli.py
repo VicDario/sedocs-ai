@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import __version__
 from .context import render_context_diagram
+from .diagrams import ALL_TYPES, BEHAVIOR_TYPES, find, render_entry
 from .docinfo import inspect_docx
 from .doctor import check as doctor_check
 from .document import BuildError, build_document
@@ -41,15 +42,16 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("--strict", action="store_true", help="treat warnings as errors")
 
     render = commands.add_parser("render", help="draw a diagram of the model")
-    render.add_argument("diagram", choices=("usecase", "context"))
+    render.add_argument("diagram", choices=ALL_TYPES)
     render.add_argument("model")
     render.add_argument("-o", "--output", required=True, help="output file, .svg or .png")
-    render.add_argument("--module", help="draw the use cases of this module")
-    render.add_argument("--use-cases", help="comma-separated use case ids to draw")
-    render.add_argument("--diagram-id", help="use the options of this entry of 'diagrams' in the model")
+    render.add_argument("--module", help="use case diagrams: draw the use cases of this module")
+    render.add_argument("--use-cases", help="use case diagrams: comma-separated use case ids to draw")
+    render.add_argument("--diagram-id", help="use this entry of 'diagrams' in the model "
+                                             "(required for activity, state and sequence)")
     render.add_argument("--title", help="label of the system boundary (or of the system in a context diagram)")
-    render.add_argument("--show-ids", action="store_true", help="write the id above the name of each use case")
-    render.add_argument("--no-neighbors", action="store_true", help="leave out related use cases of other modules")
+    render.add_argument("--show-ids", action="store_true", help="use case diagrams: write the id above the name of each use case")
+    render.add_argument("--no-neighbors", action="store_true", help="use case diagrams: leave out related use cases of other modules")
     render.add_argument("--width", type=int, default=2400, help="pixel width of the PNG (default 2400)")
 
     build = commands.add_parser("build", help="build a Word document from a document spec")
@@ -109,14 +111,33 @@ def _render(args) -> int:
         print("error: the output file must end in .svg or .png", file=sys.stderr)
         return 1
     warnings: list[str] = []
+    hint = ""
     if args.diagram == "context":
         svg = render_context_diagram(project, args.title)
+    elif args.diagram in BEHAVIOR_TYPES:
+        unused = [flag for flag, value in (("--module", args.module), ("--use-cases", args.use_cases), ("--title", args.title),
+                                           ("--show-ids", args.show_ids), ("--no-neighbors", args.no_neighbors)) if value]
+        if unused:
+            raise DiagramError(f"{', '.join(unused)} {'does' if len(unused) == 1 else 'do'} not apply to a diagram of type "
+                               f"{args.diagram}: its content comes from its entry of 'diagrams'")
+        if not args.diagram_id:
+            raise DiagramError(f"a diagram of type {args.diagram} is an entry of 'diagrams' in the model: "
+                               "name it with --diagram-id")
+        entry = find(project, args.diagram_id)
+        if entry is None:
+            raise DiagramError(f"diagram '{args.diagram_id}' is not defined under 'diagrams' in the model")
+        if entry.get("type") != args.diagram:
+            raise DiagramError(f"diagram '{args.diagram_id}' is of type '{entry.get('type', 'usecase')}', not '{args.diagram}'")
+        svg, warnings = render_entry(entry, project)
     else:
+        hint = "hint: move the use case with 'positions' in a 'diagrams' entry of the model, then render again"
         options: dict = {}
         if args.diagram_id:
             options = next((dict(d) for d in project.diagrams if str(d.get("id")) == args.diagram_id), None)
             if options is None:
                 raise DiagramError(f"diagram '{args.diagram_id}' is not defined under 'diagrams' in the model")
+            if options.get("type") in BEHAVIOR_TYPES:
+                raise DiagramError(f"diagram '{args.diagram_id}' is of type '{options['type']}', not 'usecase'")
             options.pop("id", None)
             options.pop("type", None)
         if args.module:
@@ -137,8 +158,8 @@ def _render(args) -> int:
         svg_to_png(svg_path, output, args.width)
     for warning in warnings:
         print("WARNING " + warning)
-    if warnings:
-        print("hint: move the use case with 'positions' in a 'diagrams' entry of the model, then render again")
+    if warnings and hint:
+        print(hint)
     print(f"wrote {output}")
     return 0
 

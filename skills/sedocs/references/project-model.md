@@ -52,11 +52,16 @@ context:
     - {actor: receptionist, direction: in, label: Appointment data}    # in: towards the system
     - {actor: receptionist, direction: out, label: Calendar}           # out: from the system
 
-diagrams:                               # optional saved diagram settings
+diagrams:                               # optional: saved diagram settings and behavior diagrams
   - id: uc-scheduling
     type: usecase
     module: M1
     positions: {UC-1.03: [640, 300]}    # manual position of one element, in drawing coordinates
+  - id: AD-01                           # activity, state and sequence diagrams hold their own content;
+    type: activity                      # see the references of the skill sedocs-behavior
+    use_case: UC-1.01                   # optional link to the use case it details
+    nodes: [...]
+    flows: [...]
 
 team:                                   # optional
   - {name: Jane Doe, role: Business analyst}
@@ -66,7 +71,9 @@ Identifiers are free text: keep the convention the project already uses (FR-01, 
 
 ## Validation codes
 
-Errors (exit code 1): `missing-field`, `duplicate-id`, `invalid-value`, `unknown-key`, `unknown-actor`, `unknown-requirement`, `unknown-module`, `unknown-use-case`, `self-reference`, `include-cycle`, `generalization-cycle`.
+Errors (exit code 1): `missing-field`, `duplicate-id`, `invalid-value`, `unknown-key`, `unknown-actor`, `unknown-requirement`, `unknown-module`, `unknown-use-case`, `unknown-diagram-type`, `self-reference`, `include-cycle`, `generalization-cycle`.
+
+Each entry of `diagrams` of type `activity`, `state` or `sequence` is checked too. Its messages start with `diagram '<id>':` and its own codes start with the type, for example `activity-...`.
 
 Warnings (the model is probably incomplete):
 
