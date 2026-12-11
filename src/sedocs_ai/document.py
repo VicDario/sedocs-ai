@@ -25,6 +25,7 @@ from docx.shared import Cm, Inches, Pt, RGBColor, Twips
 
 from . import citations, i18n
 from .context import render_context_diagram
+from .diagrams import ALL_TYPES, BEHAVIOR_TYPES, render_entry
 from .model import ModelError, Project, load_project, validate
 from .profile import ProfileError, load_profile
 from .raster import RenderError, png_size, svg_to_png
@@ -597,8 +598,14 @@ class _Builder:
             options = dict(ref)
         else:
             raise BuildError(f"figure '{title}': 'diagram' is a diagram id or a mapping with 'type'")
+        kind = options.get("type", "usecase")
+        if kind in BEHAVIOR_TYPES:
+            options.setdefault("id", title)      # an inline diagram is named by its figure in messages
+            svg, layout_warnings = render_entry(options, self.project)
+            self.report.warnings += [f"figure '{title}': {w}" for w in layout_warnings]
+            return self._diagram_image(svg)
         options.pop("id", None)
-        kind = options.pop("type", "usecase")
+        options.pop("type", None)
         if kind == "usecase":
             allowed = {"module", "use_cases", "title", "positions", "neighbors", "show_ids"}
             if set(options) - allowed:
@@ -610,7 +617,11 @@ class _Builder:
                 raise BuildError(f"figure '{title}': unknown diagram option(s) {', '.join(sorted(set(options) - {'title'}))}")
             svg = render_context_diagram(self.project, options.get("title"))
         else:
-            raise BuildError(f"figure '{title}': unknown diagram type '{kind}' (use usecase or context)")
+            raise BuildError(f"figure '{title}': unknown diagram type '{kind}' "
+                             f"(use {', '.join(ALL_TYPES[:-1])} or {ALL_TYPES[-1]})")
+        return self._diagram_image(svg)
+
+    def _diagram_image(self, svg: str) -> tuple[Path, float]:
         folder = self.output.parent / ".sedocs"
         folder.mkdir(parents=True, exist_ok=True)
         stem = f"{self.output.stem}-figure{self.counters['figure'] + 1}"

@@ -70,6 +70,20 @@ sections:
               title: Use case diagram of the Clinical records module
               diagram: {type: usecase, module: M2}
           - use_case_table: {module: M2, title: Use cases of the Clinical records module}
+  - heading: Behavior
+    content:
+      - paragraph: >-
+          Three diagrams describe how the system behaves: the steps of a clinic visit and who performs them,
+          the life cycle of an appointment, and the messages exchanged when a pet owner books an appointment.
+      - figure:
+          title: Activity diagram of a clinic visit
+          diagram: AD-01
+      - figure:
+          title: State machine diagram of an appointment
+          diagram: SD-01
+      - figure:
+          title: Sequence diagram of booking an appointment
+          diagram: SQ-01
   - heading: Traceability
     content:
       - traceability_table: Functional requirements, use cases and business rules

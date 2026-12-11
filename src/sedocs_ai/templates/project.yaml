@@ -60,3 +60,30 @@ use_cases:
 #     - actor: user
 #       direction: in        # in: towards the system; out: from the system
 #       label: What travels
+
+# diagrams:                    # behavior diagrams: activity, state or sequence, each with its own content
+#   - id: AD-01
+#     type: activity
+#     use_case: UC-1.01        # optional: the use case this diagram details
+#     nodes:
+#       - {id: start, kind: initial}
+#       - {id: step, kind: action, text: The actor does something}
+#       - {id: end, kind: final}
+#     flows:
+#       - {from: start, to: step}
+#       - {from: step, to: end}
+#   - id: SD-01
+#     type: state
+#     states:
+#       - {id: open, name: Open}
+#     transitions:
+#       - {from: initial, to: open}
+#       - {from: open, to: final, event: the actor closes it}
+#   - id: SQ-01
+#     type: sequence
+#     participants:
+#       - {id: user, actor: user}
+#       - {id: system, name: The system}
+#     steps:
+#       - {from: user, to: system, message: ask for something}
+#       - {from: system, to: user, kind: reply, message: the answer}

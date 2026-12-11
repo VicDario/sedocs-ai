@@ -43,7 +43,7 @@ A block is plain text (a paragraph) or a mapping with one key.
 | `use_case_cards` | `{module: M1, source: ...}` or `{}` for all; one card per use case, each titled after its use case |
 | `traceability_table` | Title text, or `{title, source}`; functional requirements against use cases and business rules |
 
-`diagram` is the id of an entry under `diagrams` in the model, or inline: `{type: usecase, module: M1, use_cases: [...], title: ..., positions: {...}, show_ids: true, neighbors: false}` or `{type: context, title: ...}`.
+`diagram` is the id of an entry under `diagrams` in the model, or inline: `{type: usecase, module: M1, use_cases: [...], title: ..., positions: {...}, show_ids: true, neighbors: false}` or `{type: context, title: ...}`. An activity, state or sequence diagram is normally named by its id; written inline it takes `type` and the same content as its entry in the model.
 
 An option a block does not know is an error, never ignored. The build also stops when the model has errors.
 

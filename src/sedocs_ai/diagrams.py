@@ -1,0 +1,60 @@
+"""Registry of the diagram types.
+
+Use case and context diagrams are drawn from the model itself. Behavior diagrams (activity, state,
+sequence) carry their own content in an entry of `diagrams`; each type lives in its own module with
+the same two functions: `check(entry, project)` returns the issues of an entry and `render(entry,
+project)` returns its SVG and the layout warnings.
+"""
+from __future__ import annotations
+
+import importlib
+
+from .model import Issue, Project
+
+MODEL_TYPES = ("usecase", "context")
+BEHAVIOR_TYPES = ("activity", "state", "sequence")
+ALL_TYPES = MODEL_TYPES + BEHAVIOR_TYPES
+
+
+def _module(kind: str):
+    return importlib.import_module(f"{__package__}.{kind}")
+
+
+def find(project: Project, diagram_id: str) -> dict | None:
+    """The entry of `diagrams` with that id, as a copy."""
+    return next((dict(d) for d in project.diagrams if str(d.get("id")) == str(diagram_id)), None)
+
+
+def check_entry(entry: dict, project: Project) -> list[Issue]:
+    return list(_module(str(entry.get("type"))).check(entry, project))
+
+
+def render_entry(entry: dict, project: Project) -> tuple[str, list[str]]:
+    """SVG and layout warnings of a behavior diagram; raises DiagramError when the entry has errors."""
+    return _module(str(entry.get("type"))).render(entry, project)
+
+
+def check_diagrams(project: Project) -> list[Issue]:
+    """Issues of every entry of `diagrams`: its id, its type and, for a behavior diagram, its content."""
+    issues: list[Issue] = []
+    # A behavior diagram is found by its id alone, so its id must be unique. Saved use case settings
+    # that share an id among themselves stay accepted, as they were before behavior diagrams existed.
+    ids = [str(entry.get("id") or "").strip() for entry in project.diagrams]
+    exclusive = {diagram_id for diagram_id, entry in zip(ids, project.diagrams) if entry.get("type") in BEHAVIOR_TYPES}
+    seen: set[str] = set()
+    for number, (diagram_id, entry) in enumerate(zip(ids, project.diagrams), 1):
+        name = f"diagram '{diagram_id}'" if diagram_id else f"diagram number {number}"
+        kind = entry.get("type", "usecase")
+        if diagram_id and diagram_id in seen and diagram_id in exclusive:
+            issues.append(Issue("error", "duplicate-id", f"{name}: this id is used by more than one diagram"))
+        seen.add(diagram_id)
+        if kind not in ALL_TYPES:
+            issues.append(Issue("error", "unknown-diagram-type",
+                                f"{name}: unknown type '{kind}' (use {', '.join(ALL_TYPES[:-1])} or {ALL_TYPES[-1]})"))
+            continue
+        if kind in BEHAVIOR_TYPES:
+            if not diagram_id:
+                issues.append(Issue("error", "missing-field",
+                                    f"{name}: add an 'id', so that a figure or the command line can name it"))
+            issues += check_entry(entry, project)
+    return issues
