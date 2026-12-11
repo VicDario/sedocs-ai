@@ -4,12 +4,12 @@ description: "Trigger: software engineering document, requirements spec, SRS, us
 license: Apache-2.0
 metadata:
   author: "VicDario"
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 ## Activation Contract
 
-Load when the user asks for a software engineering document or several artefacts of one project: requirement tables, use case diagrams and cards, a context diagram, a traceability table, or the Word document that holds them.
+Load when the user asks for a software engineering document or several artefacts of one project: requirement tables, use case diagrams and cards, a context diagram, behavior diagrams, a traceability table, or the Word document that holds them.
 For a single artefact go straight to the matching skill in Decision Gates.
 
 ## Hard Rules
@@ -28,15 +28,16 @@ For a single artefact go straight to the matching skill in Decision Gates.
 | `sedocs` command missing | Run `sedocs doctor`; if not found, follow `${CLAUDE_SKILL_DIR}/references/install.md` |
 | No `project.yaml` yet | `sedocs init <dir>`, then fill the model from the user's material |
 | Actors, use cases, diagrams, cards | Load skill `sedocs-use-cases` |
+| Activity, state machine or sequence diagram | Load skill `sedocs-behavior` |
 | Word document, cover, tables, citations, company template | Load skill `sedocs-document` |
-| Artefact with no skill yet (activity, state, sequence, class diagram, test plan) | Say it is not covered in this version; offer a hand-written table or figure block |
+| Artefact with no skill yet (class diagram, data model, test plan) | Say it is not covered in this version; offer a hand-written table or figure block |
 
 ## Execution Steps
 
 1. Read what the user provided (brief, statement, rubric, earlier documents) and list the artefacts the deliverable needs.
 2. Locate or create the model. Read `${CLAUDE_SKILL_DIR}/references/project-model.md` before editing it.
 3. Update the model first, then run `sedocs check <model>` and fix every error; report warnings to the user.
-4. Produce each artefact with its skill, in dependency order: requirements, use cases, diagrams, document.
+4. Produce each artefact with its skill, in dependency order: requirements, use cases, behavior diagrams, document.
 5. Build with `sedocs build`, then `sedocs inspect` and `sedocs preview`; look at the page images before reporting.
 
 ## Output Contract
