@@ -4,7 +4,7 @@ description: "Trigger: Word document, docx, cover page, company template, captio
 license: Apache-2.0
 metadata:
   author: "VicDario"
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 ## Activation Contract
