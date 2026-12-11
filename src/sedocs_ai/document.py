@@ -698,7 +698,8 @@ class _Builder:
         try:
             options = self._options("data_dictionary", value, "diagram", ("diagram", "entities", "title", "source"))
         except BuildError as exc:
-            raise DiagramError(str(exc)) from exc      # reported with its section, like every diagram problem
+            # reported with its section and block, like every diagram problem, so the block is not named twice
+            raise DiagramError(str(exc).removeprefix("data_dictionary: ")) from exc
         ref = options.get("diagram")
         if ref is None or isinstance(ref, (dict, list)):
             raise DiagramError("data_dictionary needs the id of a diagram of type 'er'")
@@ -713,7 +714,7 @@ class _Builder:
         if wanted is None:
             wanted = list(entities)
         elif not isinstance(wanted, list):
-            raise DiagramError("data_dictionary: 'entities' is a list of entity ids")
+            raise DiagramError("'entities' is a list of entity ids")
         for entity_id in wanted:
             if str(entity_id) not in entities:
                 raise DiagramError(f"entity '{entity_id}' is not defined in diagram '{ref}'")
