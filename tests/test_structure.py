@@ -172,6 +172,17 @@ def test_data_dictionary_stops_the_build_on_a_wrong_reference(block, message, tm
     assert message in err and "section 'Data'" in err and not (tmp_path / "out.docx").exists()
 
 
+@pytest.mark.parametrize("block, message", [
+    ({"diagram": "ER-01", "colour": "blue"}, "block 'data_dictionary': unknown option(s) colour"),
+    ({"diagram": "ER-01", "entities": "pet"}, "block 'data_dictionary': 'entities' is a list of entity ids"),
+])
+def test_data_dictionary_names_its_block_once_in_an_error(block, message, tmp_path, capsys):
+    spec = _spec(tmp_path, [{"data_dictionary": block}])
+    assert main(["build", spec, "-o", str(tmp_path / "out.docx")]) == 1
+    err = capsys.readouterr().err
+    assert message in err and err.count("data_dictionary") == 1 and not (tmp_path / "out.docx").exists()
+
+
 def test_the_example_document_has_a_data_dictionary(tmp_path):
     report = build_document(EXAMPLE / "document.yaml", tmp_path / "example.docx")
     captions = [c["text"] for c in inspect_docx(report.output)["captions"]]

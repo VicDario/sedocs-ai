@@ -48,6 +48,7 @@ Errors:
 - a relationship whose `from` or `to` is not an entity (`er-unknown-entity`);
 - a missing `from_card` or `to_card` (`missing-field`) or one that is not `1`, `0..1`, `1..*` or `0..*` (`er-unknown-cardinality`);
 - `pk`, `required`, `unique` or `identifying` that is not `true` or `false` (`er-not-boolean`);
+- a value of the wrong shape, such as a `description` that is not text or `entities` that is not a list (`er-invalid`);
 - unknown keys at any level (`unknown-key`), an unknown `use_case` (`unknown-use-case`).
 
 Warnings:
