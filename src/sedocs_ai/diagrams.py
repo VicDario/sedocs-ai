@@ -1,9 +1,9 @@
 """Registry of the diagram types.
 
 Use case and context diagrams are drawn from the model itself. Behavior diagrams (activity, state,
-sequence) carry their own content in an entry of `diagrams`; each type lives in its own module with
-the same two functions: `check(entry, project)` returns the issues of an entry and `render(entry,
-project)` returns its SVG and the layout warnings.
+sequence) and structure diagrams (class, er) carry their own content in an entry of `diagrams`; each
+type lives in its own module with the same two functions: `check(entry, project)` returns the issues
+of an entry and `render(entry, project)` returns its SVG and the layout warnings.
 """
 from __future__ import annotations
 
@@ -13,11 +13,14 @@ from .model import Issue, Project
 
 MODEL_TYPES = ("usecase", "context")
 BEHAVIOR_TYPES = ("activity", "state", "sequence")
-ALL_TYPES = MODEL_TYPES + BEHAVIOR_TYPES
+STRUCTURE_TYPES = ("class", "er")
+ENTRY_TYPES = BEHAVIOR_TYPES + STRUCTURE_TYPES      # the types whose content is their entry of `diagrams`
+ALL_TYPES = MODEL_TYPES + ENTRY_TYPES
+_MODULES = {"class": "classdiagram", "er": "erdiagram"}     # a type whose module has another name
 
 
 def _module(kind: str):
-    return importlib.import_module(f"{__package__}.{kind}")
+    return importlib.import_module(f"{__package__}.{_MODULES.get(kind, kind)}")
 
 
 def find(project: Project, diagram_id: str) -> dict | None:
@@ -30,17 +33,17 @@ def check_entry(entry: dict, project: Project) -> list[Issue]:
 
 
 def render_entry(entry: dict, project: Project) -> tuple[str, list[str]]:
-    """SVG and layout warnings of a behavior diagram; raises DiagramError when the entry has errors."""
+    """SVG and layout warnings of an entry diagram; raises DiagramError when the entry has errors."""
     return _module(str(entry.get("type"))).render(entry, project)
 
 
 def check_diagrams(project: Project) -> list[Issue]:
-    """Issues of every entry of `diagrams`: its id, its type and, for a behavior diagram, its content."""
+    """Issues of every entry of `diagrams`: its id, its type and, for a type with its own content, that content."""
     issues: list[Issue] = []
-    # A behavior diagram is found by its id alone, so its id must be unique. Saved use case settings
-    # that share an id among themselves stay accepted, as they were before behavior diagrams existed.
+    # A diagram with its own content is found by its id alone, so its id must be unique. Saved use case
+    # settings that share an id among themselves stay accepted, as they were before such diagrams existed.
     ids = [str(entry.get("id") or "").strip() for entry in project.diagrams]
-    exclusive = {diagram_id for diagram_id, entry in zip(ids, project.diagrams) if entry.get("type") in BEHAVIOR_TYPES}
+    exclusive = {diagram_id for diagram_id, entry in zip(ids, project.diagrams) if entry.get("type") in ENTRY_TYPES}
     seen: set[str] = set()
     for number, (diagram_id, entry) in enumerate(zip(ids, project.diagrams), 1):
         name = f"diagram '{diagram_id}'" if diagram_id else f"diagram number {number}"
@@ -52,7 +55,7 @@ def check_diagrams(project: Project) -> list[Issue]:
             issues.append(Issue("error", "unknown-diagram-type",
                                 f"{name}: unknown type '{kind}' (use {', '.join(ALL_TYPES[:-1])} or {ALL_TYPES[-1]})"))
             continue
-        if kind in BEHAVIOR_TYPES:
+        if kind in ENTRY_TYPES:
             if not diagram_id:
                 issues.append(Issue("error", "missing-field",
                                     f"{name}: add an 'id', so that a figure or the command line can name it"))

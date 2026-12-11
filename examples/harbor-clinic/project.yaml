@@ -289,6 +289,136 @@ diagrams:
             steps:
               - {from: page, to: owner, kind: reply, message: suggest another day}
 
+  - id: ER-01
+    type: er
+    title: Data model of the Harbor Vet Clinic
+    entities:
+      - id: client
+        name: Client
+        description: A person who owns one or more pets and is registered at the clinic.
+        attributes:
+          - {name: client_id, type: integer, pk: true, description: Unique number given to the client.}
+          - {name: full_name, type: varchar(80), required: true, description: Full name of the client.}
+          - {name: email, type: varchar(120), unique: true, description: "Contact address, one client per address."}
+          - {name: phone, type: varchar(20), description: Contact phone number.}
+      - id: pet
+        name: Pet
+        description: An animal registered at the clinic under one owner.
+        attributes:
+          - {name: pet_id, type: integer, pk: true, description: Unique number given to the pet.}
+          - {name: client_id, type: integer, fk: client, required: true, description: Owner of the pet.}
+          - {name: name, type: varchar(40), required: true, description: Name the owner uses for the pet.}
+          - {name: species, type: varchar(30), required: true, description: "Dog, cat or other species."}
+          - {name: birth_date, type: date, description: "Date of birth, when known."}
+      - id: veterinarian
+        name: Veterinarian
+        description: A professional who attends appointments.
+        attributes:
+          - {name: vet_id, type: integer, pk: true, description: Unique number given to the veterinarian.}
+          - {name: full_name, type: varchar(80), required: true, description: Full name of the veterinarian.}
+          - {name: license_no, type: varchar(20), required: true, unique: true, description: Professional license number.}
+      - id: appointment
+        name: Appointment
+        description: A time slot booked for a pet with a veterinarian.
+        attributes:
+          - {name: appointment_id, type: integer, pk: true, description: Unique number given to the appointment.}
+          - {name: pet_id, type: integer, fk: pet, required: true, description: Pet that will be attended.}
+          - {name: vet_id, type: integer, fk: veterinarian, required: true, description: Veterinarian who will attend.}
+          - {name: scheduled_at, type: timestamp, required: true, description: Date and time of the appointment.}
+      - id: visit
+        name: Visit
+        description: The consultation that took place for an appointment.
+        attributes:
+          - {name: visit_id, type: integer, pk: true, description: Unique number given to the visit.}
+          - {name: appointment_id, type: integer, fk: appointment, required: true, unique: true, description: Appointment that led to the visit.}
+          - {name: diagnosis, type: varchar(200), description: Diagnosis written by the veterinarian.}
+      - id: prescription
+        name: Prescription
+        description: One medication line written during a visit.
+        attributes:
+          - {name: visit_id, type: integer, pk: true, fk: visit, description: Visit where the medication was prescribed.}
+          - {name: line_no, type: smallint, pk: true, description: Position of the line inside the visit.}
+          - {name: medication, type: varchar(80), required: true, description: Name of the medication.}
+          - {name: dosage, type: varchar(60), description: Amount and frequency to give.}
+    relationships:
+      - {from: client, to: pet, from_card: "1", to_card: "1..*", label: owns}
+      - {from: pet, to: appointment, from_card: "1", to_card: "0..*", label: is booked for}
+      - {from: veterinarian, to: appointment, from_card: "1", to_card: "0..*", label: attends}
+      - {from: appointment, to: visit, from_card: "1", to_card: "0..1", label: results in}
+      - {from: visit, to: prescription, from_card: "1", to_card: "0..*", label: includes, identifying: true}
+
+  - id: CD-01
+    type: class
+    title: Classes of the appointment booking
+    classes:
+      - id: Client
+        name: Client
+        attributes:
+          - {name: name, type: String, visibility: private}
+          - {name: phone, type: String, visibility: private}
+          - {name: nextClientNumber, type: int, visibility: private, static: true}
+        operations:
+          - {name: bookAppointment, params: "pet: Pet, slot: DateTime", returns: Appointment, visibility: public}
+      - id: Pet
+        name: Pet
+        attributes:
+          - {name: name, type: String, visibility: private}
+          - {name: species, type: String, visibility: private}
+          - {name: birthDate, type: Date, visibility: private}
+        operations:
+          - {name: age, returns: int, visibility: public}
+      - id: Appointment
+        name: Appointment
+        attributes:
+          - {name: slot, type: DateTime, visibility: private}
+          - {name: status, type: AppointmentStatus, visibility: private}
+        operations:
+          - {name: cancel, visibility: public}
+          - {name: reschedule, params: "slot: DateTime", visibility: public}
+      - id: AppointmentStatus
+        kind: enumeration
+        literals: [requested, confirmed, cancelled, completed]
+      - id: Staff
+        name: Staff
+        abstract: true
+        attributes:
+          - {name: fullName, type: String, visibility: protected}
+        operations:
+          - {name: hourlyCost, returns: Money, visibility: public, abstract: true}
+      - id: Veterinarian
+        name: Veterinarian
+        attributes:
+          - {name: licenceNumber, type: String, visibility: private}
+      - id: Visit
+        name: Visit
+        attributes:
+          - {name: findings, type: String, visibility: private}
+        operations:
+          - {name: close, returns: Invoice, visibility: public}
+      - id: Prescription
+        name: Prescription
+        attributes:
+          - {name: medicine, type: String, visibility: private}
+          - {name: dose, type: String, visibility: private}
+      - id: Notifier
+        kind: interface
+        operations:
+          - {name: notify, params: "client: Client, text: String", visibility: public}
+      - id: EmailNotifier
+        name: EmailNotifier
+        operations:
+          - {name: notify, params: "client: Client, text: String", visibility: public}
+    relations:
+      - {from: Client, to: Pet, kind: composition, from_mult: "1", to_mult: "1..*", to_role: pets}
+      - {from: Pet, to: Appointment, from_mult: "1", to_mult: "0..*", label: attends}
+      - {from: Appointment, to: Veterinarian, from_mult: "0..*", to_mult: "1", to_role: assignedTo}
+      - {from: Appointment, to: AppointmentStatus, kind: dependency}
+      - {from: Appointment, to: Visit, kind: aggregation, from_mult: "1", to_mult: "0..1"}
+      - {from: Visit, to: Prescription, kind: composition, from_mult: "1", to_mult: "0..*"}
+      - {from: Veterinarian, to: Staff, kind: generalization}
+      - {from: EmailNotifier, to: Notifier, kind: realization}
+      - {from: Appointment, to: Notifier, kind: association, navigable: true, label: confirms through}
+
 team:
   - name: Jane Doe
     role: Business analyst
