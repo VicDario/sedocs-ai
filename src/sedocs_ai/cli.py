@@ -3,6 +3,7 @@
     sedocs init [DIR]                 starter project model and document spec
     sedocs check MODEL                validate a project model
     sedocs render usecase|context MODEL -o FILE.svg|.png
+    sedocs render activity|state|sequence|class|er MODEL --diagram-id ID -o FILE.svg|.png
     sedocs build SPEC [-o FILE.docx]  build a Word document
     sedocs preview FILE.docx          PDF and page images of a document
     sedocs inspect FILE.docx          structure and loose ends of a document
@@ -17,7 +18,7 @@ from pathlib import Path
 
 from . import __version__
 from .context import render_context_diagram
-from .diagrams import ALL_TYPES, BEHAVIOR_TYPES, find, render_entry
+from .diagrams import ALL_TYPES, ENTRY_TYPES, find, render_entry
 from .docinfo import inspect_docx
 from .doctor import check as doctor_check
 from .document import BuildError, build_document
@@ -48,7 +49,7 @@ def _parser() -> argparse.ArgumentParser:
     render.add_argument("--module", help="use case diagrams: draw the use cases of this module")
     render.add_argument("--use-cases", help="use case diagrams: comma-separated use case ids to draw")
     render.add_argument("--diagram-id", help="use this entry of 'diagrams' in the model "
-                                             "(required for activity, state and sequence)")
+                                             "(required for every type but usecase and context)")
     render.add_argument("--title", help="label of the system boundary (or of the system in a context diagram)")
     render.add_argument("--show-ids", action="store_true", help="use case diagrams: write the id above the name of each use case")
     render.add_argument("--no-neighbors", action="store_true", help="use case diagrams: leave out related use cases of other modules")
@@ -114,7 +115,7 @@ def _render(args) -> int:
     hint = ""
     if args.diagram == "context":
         svg = render_context_diagram(project, args.title)
-    elif args.diagram in BEHAVIOR_TYPES:
+    elif args.diagram in ENTRY_TYPES:
         unused = [flag for flag, value in (("--module", args.module), ("--use-cases", args.use_cases), ("--title", args.title),
                                            ("--show-ids", args.show_ids), ("--no-neighbors", args.no_neighbors)) if value]
         if unused:
@@ -136,7 +137,7 @@ def _render(args) -> int:
             options = next((dict(d) for d in project.diagrams if str(d.get("id")) == args.diagram_id), None)
             if options is None:
                 raise DiagramError(f"diagram '{args.diagram_id}' is not defined under 'diagrams' in the model")
-            if options.get("type") in BEHAVIOR_TYPES:
+            if options.get("type") in ENTRY_TYPES:
                 raise DiagramError(f"diagram '{args.diagram_id}' is of type '{options['type']}', not 'usecase'")
             options.pop("id", None)
             options.pop("type", None)

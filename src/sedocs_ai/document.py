@@ -25,7 +25,7 @@ from docx.shared import Cm, Inches, Pt, RGBColor, Twips
 
 from . import citations, i18n
 from .context import render_context_diagram
-from .diagrams import ALL_TYPES, BEHAVIOR_TYPES, render_entry
+from .diagrams import ALL_TYPES, ENTRY_TYPES, find, render_entry
 from .model import ModelError, Project, load_project, validate
 from .profile import ProfileError, load_profile
 from .raster import RenderError, png_size, svg_to_png
@@ -36,7 +36,7 @@ PLACEHOLDERS = ("title", "project", "organization", "responsible", "date", "vers
 PAGE_SIZES = {"letter": (Inches(8.5), Inches(11)), "a4": (Cm(21), Cm(29.7))}
 ALIGN = {"justify": WD_ALIGN_PARAGRAPH.JUSTIFY, "left": WD_ALIGN_PARAGRAPH.LEFT}
 MODEL_BLOCKS = ("actors_table", "requirements_table", "business_rules_table", "use_case_table", "use_case_card",
-                "use_case_cards", "traceability_table")
+                "use_case_cards", "traceability_table", "data_dictionary")
 HEADING_SIZES = {1: 16, 2: 13, 3: 11.5}     # points, for the three heading levels
 DIAGRAM_PX_PER_INCH = 200     # diagrams are drawn at this scale, so their text prints at about 7 pt
 BLOCKS = ("paragraph", "bullets", "numbered", "table", "figure", "page_break", "references") + MODEL_BLOCKS
@@ -599,7 +599,7 @@ class _Builder:
         else:
             raise BuildError(f"figure '{title}': 'diagram' is a diagram id or a mapping with 'type'")
         kind = options.get("type", "usecase")
-        if kind in BEHAVIOR_TYPES:
+        if kind in ENTRY_TYPES:
             options.setdefault("id", title)      # an inline diagram is named by its figure in messages
             svg, layout_warnings = render_entry(options, self.project)
             self.report.warnings += [f"figure '{title}': {w}" for w in layout_warnings]
@@ -692,6 +692,53 @@ class _Builder:
                            [self._label("id"), self._label("use_case"), self._label("actors"),
                             self._label("requirements"), self._label("relations")], rows, options.get("source"),
                            widths=[11, 24, 20, 18, 27], center=(0,))
+
+    def _b_data_dictionary(self, value) -> None:
+        """One table per entity of an entity-relationship diagram of the model."""
+        try:
+            options = self._options("data_dictionary", value, "diagram", ("diagram", "entities", "title", "source"))
+        except BuildError as exc:
+            raise DiagramError(str(exc)) from exc      # reported with its section, like every diagram problem
+        ref = options.get("diagram")
+        if ref is None or isinstance(ref, (dict, list)):
+            raise DiagramError("data_dictionary needs the id of a diagram of type 'er'")
+        entry = find(self.project, str(ref))
+        if entry is None:
+            raise DiagramError(f"diagram '{ref}' is not defined under 'diagrams' in the model")
+        if entry.get("type") != "er":
+            raise DiagramError(f"diagram '{ref}' is of type '{entry.get('type', 'usecase')}'; "
+                             "a data dictionary needs a diagram of type 'er'")
+        entities = {str(e.get("id")): e for e in entry.get("entities") or []}
+        wanted = options.get("entities")
+        if wanted is None:
+            wanted = list(entities)
+        elif not isinstance(wanted, list):
+            raise DiagramError("data_dictionary: 'entities' is a list of entity ids")
+        for entity_id in wanted:
+            if str(entity_id) not in entities:
+                raise DiagramError(f"entity '{entity_id}' is not defined in diagram '{ref}'")
+        title = str(options.get("title") or self._label("data_dictionary"))
+        none = self._label("none")
+        columns = [self._label(key) for key in ("attribute", "data_type", "key", "required", "description")]
+
+        def name_of(entity_id) -> str:
+            entity = entities.get(str(entity_id)) or {}
+            return str(entity.get("name") or entity_id)
+
+        for entity_id in wanted:
+            entity = entities[str(entity_id)]
+            rows = []
+            for attribute in entity.get("attributes") or []:
+                keys = ["PK"] if attribute.get("pk") is True else []
+                if attribute.get("fk") is not None:
+                    keys.append(f"FK → {name_of(attribute['fk'])}")
+                required = attribute.get("pk") is True or attribute.get("required") is True
+                rows.append([str(attribute.get("name")), str(attribute.get("type") or none), ", ".join(keys) or none,
+                             self._label("yes" if required else "no"), str(attribute.get("description") or none)])
+            if entity.get("description"):
+                self._paragraph(str(entity["description"]))
+            self._titled_table(f"{title}: {name_of(entity_id)}", columns, rows, options.get("source"),
+                               widths=[20, 16, 20, 12, 32], center=(3,))
 
     def _b_use_case_card(self, value) -> None:
         options = self._options("use_case_card", value, "id", ("id", "title", "source"))

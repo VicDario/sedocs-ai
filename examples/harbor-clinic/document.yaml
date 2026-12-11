@@ -84,6 +84,21 @@ sections:
       - figure:
           title: Sequence diagram of booking an appointment
           diagram: SQ-01
+  - heading: Structure
+    content:
+      - paragraph: >-
+          The class diagram shows the objects the system works with, what each one knows and does, and how
+          they are related.
+      - figure:
+          title: Class diagram of the appointment domain
+          diagram: CD-01
+      - paragraph: >-
+          The data of the clinic is stored in six tables. The diagram shows them with their keys and how many
+          rows of one table belong to a row of another; the data dictionary describes every column.
+      - figure:
+          title: Entity-relationship diagram of the clinic database
+          diagram: ER-01
+      - data_dictionary: ER-01
   - heading: Traceability
     content:
       - traceability_table: Functional requirements, use cases and business rules

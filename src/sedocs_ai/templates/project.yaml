@@ -61,7 +61,7 @@ use_cases:
 #       direction: in        # in: towards the system; out: from the system
 #       label: What travels
 
-# diagrams:                    # behavior diagrams: activity, state or sequence, each with its own content
+# diagrams:                    # activity, state, sequence, class or er, each with its own content
 #   - id: AD-01
 #     type: activity
 #     use_case: UC-1.01        # optional: the use case this diagram details
@@ -87,3 +87,24 @@ use_cases:
 #     steps:
 #       - {from: user, to: system, message: ask for something}
 #       - {from: system, to: user, kind: reply, message: the answer}
+#   - id: CD-01
+#     type: class
+#     classes:
+#       - {id: purchase, name: Purchase, attributes: ["number: Integer", "date: Date"]}
+#       - {id: line, name: Purchase line, attributes: ["quantity: Integer"]}
+#     relations:
+#       - {from: purchase, to: line, kind: composition, to_mult: "1..*"}
+#   - id: ER-01
+#     type: er
+#     entities:
+#       - id: customer
+#         name: Customer
+#         attributes:
+#           - {name: id, type: integer, pk: true}
+#       - id: purchase
+#         name: Purchase
+#         attributes:
+#           - {name: id, type: integer, pk: true}
+#           - {name: customer_id, type: integer, fk: customer, required: true}
+#     relationships:
+#       - {from: customer, to: purchase, from_card: "1", to_card: "0..*", label: places}
