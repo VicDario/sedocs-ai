@@ -20,6 +20,11 @@ CHAR_W_WRAP = 0.50
 OPEN_ARROW = 14
 HOLLOW_ARROW = 16
 FILLED_ARROW = 12
+# Stick figure of an actor, shared by every diagram that draws one.
+ACTOR_HALF_H = 40
+HEAD_R = 14
+ARM_HALF = 20
+LEG_HALF = 16
 
 
 def esc(text) -> str:
@@ -202,3 +207,40 @@ def arrow_filled(tip, prev, size=FILLED_ARROW):
     d = " ".join(f"{fx(px)},{fx(py)}" for px, py in pts)
     return f'<polygon points="{d}" fill="{STROKE}" stroke="{STROKE}" stroke-width="1"/>', base
 
+
+def rounded_rect(x, y, w, h, radius=14, width=2) -> str:
+    """White rounded rectangle from its top-left corner: an action or a state."""
+    return (f'<rect x="{fx(x)}" y="{fx(y)}" width="{fx(w)}" height="{fx(h)}" rx="{fx(radius)}" ry="{fx(radius)}" '
+            f'fill="white" stroke="{STROKE}" stroke-width="{width}"/>')
+
+
+def diamond(cx, cy, half, width=2) -> str:
+    """White diamond centred on (cx, cy): a decision or a merge."""
+    points = [(cx, cy - half), (cx + half, cy), (cx, cy + half), (cx - half, cy)]
+    d = " ".join(f"{fx(px)},{fx(py)}" for px, py in points)
+    return f'<polygon points="{d}" fill="white" stroke="{STROKE}" stroke-width="{width}" stroke-linejoin="round"/>'
+
+
+def initial_node(cx, cy, r=11) -> str:
+    """Filled circle: where an activity or a state machine starts."""
+    return f'<circle cx="{fx(cx)}" cy="{fx(cy)}" r="{fx(r)}" fill="{STROKE}"/>'
+
+
+def final_node(cx, cy, r=14) -> str:
+    """Filled circle inside a ring: where an activity or a state machine ends."""
+    return (f'<circle cx="{fx(cx)}" cy="{fx(cy)}" r="{fx(r)}" fill="white" stroke="{STROKE}" stroke-width="2"/>'
+            f'<circle cx="{fx(cx)}" cy="{fx(cy)}" r="{fx(r - 6)}" fill="{STROKE}"/>')
+
+
+def stick_figure(x, y) -> str:
+    """Actor figure centred on (x, y); it is 2 * ACTOR_HALF_H tall. The name is drawn by the caller."""
+    top, feet = y - ACTOR_HALF_H, y + ACTOR_HALF_H
+    neck, hip = top + 2 * HEAD_R, y + 14
+    s = f'stroke="{STROKE}" stroke-width="2" stroke-linecap="round"'
+    return "\n".join([
+        f'<circle cx="{fx(x)}" cy="{fx(top + HEAD_R)}" r="{HEAD_R}" fill="white" {s}/>',
+        f'<line x1="{fx(x)}" y1="{fx(neck)}" x2="{fx(x)}" y2="{fx(hip)}" {s}/>',
+        f'<line x1="{fx(x - ARM_HALF)}" y1="{fx(neck + 12)}" x2="{fx(x + ARM_HALF)}" y2="{fx(neck + 12)}" {s}/>',
+        f'<line x1="{fx(x)}" y1="{fx(hip)}" x2="{fx(x - LEG_HALF)}" y2="{fx(feet)}" {s}/>',
+        f'<line x1="{fx(x)}" y1="{fx(hip)}" x2="{fx(x + LEG_HALF)}" y2="{fx(feet)}" {s}/>',
+    ])

@@ -12,15 +12,11 @@ import math
 from . import i18n
 from .model import Project
 from .svg import (
-    CHAR_W_BOLD, STROKE, arrow_hollow, arrow_open, clip_to_shape, fx, halo_rect, line_path,
-    segment_hits_ellipse, svg_open, text_block, text_block_top,
+    ACTOR_HALF_H, ARM_HALF, CHAR_W_BOLD, STROKE, arrow_hollow, arrow_open, clip_to_shape, fx, halo_rect, line_path,
+    segment_hits_ellipse, stick_figure, svg_open, text_block, text_block_top,
     text_width, wrap_label,
 )
 
-ACTOR_HALF_H = 40
-HEAD_R = 14
-ARM_HALF = 20
-LEG_HALF = 16
 ACTOR_LABEL_SIZE = 18
 ACTOR_LABEL_LH = 22
 ACTOR_LABEL_GAP = 8
@@ -347,16 +343,9 @@ def find_crossings(spec: dict) -> list[str]:
 # ----------------------------------------------------------------------- drawing
 def _draw_actor(actor: dict) -> str:
     x, y = actor["x"], actor["y"]
-    top, feet = y - ACTOR_HALF_H, y + ACTOR_HALF_H
-    neck, hip = top + 2 * HEAD_R, y + 14
-    s = f'stroke="{STROKE}" stroke-width="2" stroke-linecap="round"'
     return "\n".join([
-        f'<circle cx="{fx(x)}" cy="{fx(top + HEAD_R)}" r="{HEAD_R}" fill="white" {s}/>',
-        f'<line x1="{fx(x)}" y1="{fx(neck)}" x2="{fx(x)}" y2="{fx(hip)}" {s}/>',
-        f'<line x1="{fx(x - ARM_HALF)}" y1="{fx(neck + 12)}" x2="{fx(x + ARM_HALF)}" y2="{fx(neck + 12)}" {s}/>',
-        f'<line x1="{fx(x)}" y1="{fx(hip)}" x2="{fx(x - LEG_HALF)}" y2="{fx(feet)}" {s}/>',
-        f'<line x1="{fx(x)}" y1="{fx(hip)}" x2="{fx(x + LEG_HALF)}" y2="{fx(feet)}" {s}/>',
-        text_block_top(x, feet + ACTOR_LABEL_GAP, actor["lines"], ACTOR_LABEL_SIZE, anchor="middle",
+        stick_figure(x, y),
+        text_block_top(x, y + ACTOR_HALF_H + ACTOR_LABEL_GAP, actor["lines"], ACTOR_LABEL_SIZE, anchor="middle",
                        line_height=ACTOR_LABEL_LH),
     ])
 
