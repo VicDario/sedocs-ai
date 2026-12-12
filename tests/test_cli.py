@@ -109,3 +109,31 @@ def test_inspect_reads_a_document_whatever_its_file_name(tmp_path, capsys):
     capsys.readouterr()
     assert main(["inspect", str(renamed)]) == 0
     assert "tables: 14  figures: 8" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- render context: options of other diagram types
+@pytest.mark.parametrize("extra, named", [
+    (["--diagram-id", "NO-SUCH"], "--diagram-id does not apply"),
+    (["--diagram-id", "AD-01"], "--diagram-id does not apply"),
+    (["--module", "M1"], "--module does not apply"),
+    (["--use-cases", "UC-1.01"], "--use-cases does not apply"),
+    (["--show-ids"], "--show-ids does not apply"),
+    (["--no-neighbors"], "--no-neighbors does not apply"),
+    (["--module", "M1", "--show-ids"], "--module, --show-ids do not apply"),
+])
+def test_render_context_refuses_an_option_it_would_ignore(extra, named, tmp_path, capsys):
+    out = tmp_path / "context.svg"
+    assert main(["render", "context", str(EXAMPLE / "project.yaml"), *extra, "-o", str(out)]) == 1
+    captured = capsys.readouterr()
+    lines = captured.err.strip().splitlines()
+    assert captured.out == "" and len(lines) == 1 and not out.exists()
+    assert lines[0] == f"error: {named} to a context diagram: its content comes from 'context.flows' in the model"
+
+
+def test_render_context_keeps_its_own_options(tmp_path, capsys):
+    plain, titled = tmp_path / "plain.svg", tmp_path / "titled.svg"
+    assert main(["render", "context", str(EXAMPLE / "project.yaml"), "-o", str(plain)]) == 0
+    assert main(["render", "context", str(EXAMPLE / "project.yaml"), "--title", "Booking service", "--width", "1200",
+                 "-o", str(titled)]) == 0
+    assert "Booking service" in titled.read_text(encoding="utf-8") and "Booking service" not in plain.read_text(encoding="utf-8")
+    assert capsys.readouterr().out.count("wrote ") == 2
