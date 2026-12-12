@@ -1,0 +1,102 @@
+# Example document spec: a test plan built from project.yaml and its test cases.
+document:
+  title: Test Plan
+  responsible:
+    - name: Jane Doe
+      role: Business analyst
+    - name: John Roe
+      role: QA lead
+  date: 2026-03-16
+  version: "1.0"
+  status: Draft
+
+model: project.yaml
+
+profile:
+  toc: true
+  captions:
+    position: above
+
+sections:
+  - heading: Introduction
+    content:
+      - >-
+        This plan describes how the **Appointment Booking System** of Harbor Vet Clinic is tested before
+        its first release: what is tested, with which levels and types of test, under which conditions
+        the tests start and stop, and which test cases are run.
+  - heading: Scope
+    sections:
+      - heading: Items under test
+        content:
+          - requirements_table: {kind: functional, title: Functional requirements under test}
+          - requirements_table: {kind: non_functional, title: Non-functional requirements under test}
+      - heading: Items not under test
+        content:
+          - bullets:
+              - The mail delivery of the external email service; it is replaced by a simulator.
+              - The hardware of the front desk and the clinic network.
+  - heading: Approach
+    content:
+      - >-
+        Test cases are derived from the use cases and the requirements of the project model. Each use case
+        gets a test case for its main flow, one for each alternative flow and one for each exception.
+        Non-functional requirements get test cases of their own.
+      - bullets:
+          - "Unit and integration tests are written and run by the developers on every change."
+          - "System tests run the use cases through the screens, on the test environment."
+          - "Acceptance tests are run by the receptionists before the release."
+      - test_case_table: {title: Summary of the test cases}
+  - heading: Entry and exit criteria
+    content:
+      - bullets:
+          - "Entry: the build passes the automated tests and the test environment holds the test data."
+          - "Exit: every test case of priority High has passed and no defect that blocks a use case is open."
+  - heading: Environment
+    content:
+      - >-
+        Tests run on a copy of the system with invented data: one clinic, two veterinarians, a handful of
+        clients and pets, and an email service simulator that records every message.
+  - heading: Roles and schedule
+    content:
+      - table:
+          title: Roles in the test effort
+          columns: [Role, Person, Responsibility]
+          rows:
+            - [Business analyst, Jane Doe, Writes and maintains the test cases]
+            - [QA lead, John Roe, Runs the tests and reports the results]
+          widths: [24, 20, 56]
+      - table:
+          title: Schedule of the test effort
+          columns: [Activity, Week]
+          rows:
+            - [Review of the test cases, 1]
+            - [Integration and system tests, 2]
+            - [Acceptance tests, 3]
+          widths: [70, 30]
+          center: [1]
+  - heading: Risks
+    content:
+      - table:
+          title: Risks of the test effort
+          columns: [Risk, Mitigation]
+          rows:
+            - [The email service simulator hides a real delivery problem., Run one test with the real service before the release.]
+            - [Two receptionists book the same slot at once., Keep the test case TC-03 in every regression run.]
+          widths: [50, 50]
+  - heading: Test cases
+    sections:
+      - heading: Scheduling
+        content:
+          - test_case_cards: {module: M1}
+      - heading: Clinical records
+        content:
+          - test_case_cards: {module: M2}
+      - heading: Non-functional requirements
+        content:
+          - test_case_card: TC-13
+          - test_case_card: TC-14
+          - test_case_card: TC-15
+  - heading: Traceability
+    content:
+      - test_coverage_table: Test cases that cover each requirement
+      - test_coverage_table: {scope: use_cases, title: Test cases of each use case}

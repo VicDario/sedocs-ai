@@ -108,3 +108,16 @@ use_cases:
 #           - {name: customer_id, type: integer, fk: customer, required: true}
 #     relationships:
 #       - {from: customer, to: purchase, from_card: "1", to_card: "0..*", label: places}
+
+# test_cases:                  # the test plan: each case traces to a use case, to requirements or to both
+#   - id: TC-01
+#     name: What the case proves
+#     use_case: UC-1.01
+#     requirements: [FR-01, NFR-01]
+#     level: system            # unit, integration, system or acceptance
+#     priority: high           # high, medium or low
+#     preconditions:
+#       - What must be true before the test.
+#     steps:
+#       - {action: What the tester does, expected: What the system answers}
+#     expected: The result that makes the case pass.

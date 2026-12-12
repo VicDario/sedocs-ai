@@ -97,8 +97,9 @@ def _check(args) -> int:
         print(issue)
     errors = sum(issue.level == "error" for issue in issues)
     warnings = len(issues) - errors
+    tests = f", {len(project.test_cases)} test cases" if project.test_cases else ""      # only a model that has them
     print(f"{project.name or args.model}: {len(project.use_cases)} use cases, {len(project.functional)} functional and "
-          f"{len(project.non_functional)} non-functional requirements; {errors} errors, {warnings} warnings")
+          f"{len(project.non_functional)} non-functional requirements{tests}; {errors} errors, {warnings} warnings")
     return 1 if errors or (args.strict and warnings) else 0
 
 

@@ -47,6 +47,20 @@ use_cases:
     alternative_flows: ["1a. ..."]
     exceptions: ["4a. ..."]
 
+test_cases:                             # optional: the test plan, skill sedocs-test-plan
+  - id: TC-01
+    name: Book an appointment in a free slot
+    use_case: UC-01                     # what the case traces to: a use case, requirements or both
+    requirements: [FR-01]
+    level: system                       # unit | integration | system | acceptance
+    priority: high                      # high | medium | low
+    preconditions: [...]
+    data: [...]
+    steps:
+      - {action: Choose a free slot, expected: The slot is shown as selected}
+    expected: The appointment is saved.  # required unless every step has its own
+    status: not_run                     # not_run | passed | failed | blocked
+
 context:
   flows:
     - {actor: receptionist, direction: in, label: Appointment data}    # in: towards the system
@@ -75,7 +89,7 @@ Identifiers are free text: keep the convention the project already uses (FR-01, 
 
 ## Validation codes
 
-Errors (exit code 1): `missing-field`, `duplicate-id`, `invalid-value`, `unknown-key`, `unknown-actor`, `unknown-requirement`, `unknown-module`, `unknown-use-case`, `unknown-diagram-type`, `self-reference`, `include-cycle`, `generalization-cycle`.
+Errors (exit code 1): `missing-field`, `duplicate-id`, `invalid-value`, `unknown-key`, `unknown-actor`, `unknown-requirement`, `unknown-module`, `unknown-use-case`, `unknown-diagram-type`, `self-reference`, `include-cycle`, `generalization-cycle`, `test-no-steps`, `test-no-expected`.
 
 Each entry of `diagrams` of type `activity`, `state`, `sequence`, `class` or `er` is checked too. Its messages start with `diagram '<id>':` and its own codes start with the type, for example `activity-...`. The id of such an entry must be unique among the diagrams.
 
@@ -87,3 +101,6 @@ Warnings (the model is probably incomplete):
 | `unused-actor` | An actor takes part in no use case | Link it or remove it |
 | `orphan-use-case` | A use case has no actor and nothing includes it | Give it an actor or a relation |
 | `untraced-use-case` | A use case names no requirement | Add `requirements` |
+| `untraced-test-case` | A test case names no use case and no requirement | Add `use_case` or `requirements` |
+| `untested-requirement` | No test case covers a requirement (only when the model has test cases) | Add a test case, or list the requirement in one |
+| `untested-use-case` | No test case names a use case (only when the model has test cases) | Add a test case for it |
