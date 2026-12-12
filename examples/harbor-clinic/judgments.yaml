@@ -1,0 +1,36 @@
+# Example judgments for rubric.yaml, made by reading `sedocs text` of the built document.
+# `evidence` quotes what the document says and where; `missing` is the action that closes the gap
+# (required unless the status is met). `points` is only for a partial result: without it, half.
+RS-10:
+  status: partial
+  evidence: >-
+    Section 1 says "The system boundary and the actors are set by the context diagram." and
+    section 2 lists four actors in Table 1 (Receptionist, Veterinarian, Pet owner, Email service).
+  missing: Add a short list of what the system leaves out, for example billing and stock control, to section 1.
+  points: 1.5
+
+RS-11:
+  status: partial
+  evidence: >-
+    Table 2 writes every functional requirement as one "The system shall ..." sentence with an actor,
+    for example FR-01 "The system shall let the receptionist book an appointment for a registered pet
+    in a free slot.". FR-06 "The system shall show the veterinarian the previous visits of a pet."
+    states no condition that says when it is done.
+  missing: Give each requirement of Table 2 an acceptance criterion that a tester can answer with yes or no, starting with FR-06.
+  points: 2
+
+RS-12:
+  status: partial
+  evidence: >-
+    Table 3: NFR-01 "Every screen shall respond in under 2 seconds with 20 concurrent users." is
+    measurable. NFR-02 "Clinical records shall be visible only to authenticated veterinarians." and
+    NFR-03 "A receptionist shall be able to book an appointment without leaving the calendar screen."
+    can be checked but give no figure.
+  missing: Add a measure to NFR-02 and NFR-03, for example the roles that may read a record or the number of screens a booking may take.
+
+RS-13:
+  status: partial
+  evidence: >-
+    "Appointment" and "Veterinarian" keep the same name in Table 2, Table 5 and the data dictionary
+    (Tables 10 and 11). The actor "Pet owner" (Table 1) is stored as "Client" (Table 8).
+  missing: Add a sentence that says the pet owner of the use cases is the Client of the data model, or use one name in both.

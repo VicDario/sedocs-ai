@@ -1,0 +1,96 @@
+# Example rubric: a generic checklist for a requirements specification.
+# Criteria with `checks` are decided by `sedocs review`; criteria without checks wait for a judgment
+# (see judgments.yaml). Points are weights: change them to match your own checklist.
+rubric:
+  name: Requirements specification checklist
+  language: en
+
+criteria:
+  - id: RS-01
+    name: States its purpose in an introduction
+    description: The document opens with an introduction that says what it specifies.
+    points: 1
+    checks:
+      - heading: introduction
+
+  - id: RS-02
+    name: Shows the context of the system
+    description: A section and a figure set the boundary between the system and its actors.
+    points: 1
+    checks:
+      - heading: context
+      - figures: 1
+        caption: context
+
+  - id: RS-03
+    name: Lists the functional requirements
+    description: Numbered functional requirements written as "shall" sentences.
+    points: 2
+    checks:
+      - text: FR-01
+      - text: shall
+
+  - id: RS-04
+    name: Lists the non-functional requirements
+    points: 1
+    checks:
+      - tables: 1
+        caption: non-functional requirements
+
+  - id: RS-05
+    name: Records the business rules
+    points: 1
+    checks:
+      - tables: 1
+        caption: business rules
+
+  - id: RS-06
+    name: Explains the design with diagrams
+    description: At least three figures besides the context diagram.
+    points: 1
+    checks:
+      - figures: 4
+
+  - id: RS-07
+    name: Traces requirements to use cases
+    description: A traceability section with its table.
+    points: 1
+    checks:
+      - heading: traceability
+      - text: UC-1.01
+
+  - id: RS-08
+    name: Cites its sources
+    description: Every claim taken from a reference is cited and the reference list is present.
+    points: 1
+    checks:
+      - citations: 2
+      - sources: 2
+      - heading: references
+
+  - id: RS-09
+    name: Has no loose ends
+    description: No unresolved markers, no caption out of sequence or detached from its table or figure.
+    points: 1
+    checks:
+      - no_problems: true
+
+  - id: RS-10
+    name: Scope and boundary are stated
+    description: A reader can tell what the system does and what it leaves out.
+    points: 2
+
+  - id: RS-11
+    name: Functional requirements can be verified
+    description: Each requirement says one thing and can be tested with a yes or no answer.
+    points: 3
+
+  - id: RS-12
+    name: Non-functional requirements are measurable
+    description: Each quality requirement has a number, a unit or a condition that can be checked.
+    points: 2
+
+  - id: RS-13
+    name: Terms are used consistently
+    description: The same thing has the same name in the text, the tables and the diagrams.
+    points: 1

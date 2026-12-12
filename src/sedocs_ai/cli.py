@@ -7,11 +7,14 @@
     sedocs build SPEC [-o FILE.docx]  build a Word document
     sedocs preview FILE.docx          PDF and page images of a document
     sedocs inspect FILE.docx          structure and loose ends of a document
+    sedocs review FILE.docx --rubric FILE.yaml   check a document against a rubric
+    sedocs text FILE.docx             the content of a document as plain text
     sedocs doctor                     which external tools are installed
 """
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from importlib import resources
 from pathlib import Path
@@ -25,6 +28,7 @@ from .document import BuildError, build_document
 from .model import ModelError, has_errors, load_project, validate
 from .preview import PreviewError, preview
 from .raster import RenderError, svg_to_png
+from .review import ReviewError, document_text, load_judgments, load_rubric, render_markdown, review_document
 from .usecase import DiagramError, render_use_case_diagram
 
 
@@ -67,6 +71,18 @@ def _parser() -> argparse.ArgumentParser:
 
     insp = commands.add_parser("inspect", help="show the structure and the loose ends of a .docx")
     insp.add_argument("document")
+
+    rev = commands.add_parser("review", help="check a .docx against a rubric and report what is missing")
+    rev.add_argument("document")
+    rev.add_argument("--rubric", required=True, help="rubric file (.yaml)")
+    rev.add_argument("--judgments", help="judgments file (.yaml) for the criteria no check decides")
+    rev.add_argument("-o", "--output", help="write the report to this file instead of the screen")
+    rev.add_argument("--json", action="store_true", help="the report as JSON")
+    rev.add_argument("--strict", action="store_true", help="exit 1 when a criterion is missing or pending")
+
+    text = commands.add_parser("text", help="print the content of a .docx as plain text")
+    text.add_argument("document")
+    text.add_argument("-o", "--output", help="write the text to this file instead of the screen")
 
     commands.add_parser("doctor", help="report which external tools are installed")
     return parser
@@ -197,6 +213,34 @@ def _inspect(args) -> int:
     return 1 if info["problems"] else 0
 
 
+def _write(output: str | None, content: str) -> None:
+    """Content to the screen, or to a file whose folder is created."""
+    if not output:
+        sys.stdout.write(content)
+        return
+    try:
+        target = Path(output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    except OSError as exc:
+        raise ReviewError(f"cannot write {output}: {exc.strerror or exc}") from exc
+    print(f"wrote {output}")
+
+
+def _review(args) -> int:
+    rubric = load_rubric(args.rubric)
+    judgments = load_judgments(args.judgments) if args.judgments else None
+    result = review_document(args.document, rubric, judgments)
+    _write(args.output, json.dumps(result, ensure_ascii=False, indent=2) + "\n" if args.json else render_markdown(result))
+    failing = result["counts"]["missing"] + result["counts"]["pending"]
+    return 1 if args.strict and failing else 0
+
+
+def _text(args) -> int:
+    _write(args.output, document_text(args.document))
+    return 0
+
+
 def _doctor(args) -> int:
     lines, ok = doctor_check()
     print("\n".join(lines))
@@ -206,10 +250,10 @@ def _doctor(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     handler = {"init": _init, "check": _check, "render": _render, "build": _build, "preview": _preview,
-               "inspect": _inspect, "doctor": _doctor}[args.command]
+               "inspect": _inspect, "doctor": _doctor, "review": _review, "text": _text}[args.command]
     try:
         return handler(args)
-    except (ModelError, DiagramError, BuildError, PreviewError, RenderError) as exc:
+    except (ModelError, DiagramError, BuildError, PreviewError, RenderError, ReviewError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
