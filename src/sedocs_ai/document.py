@@ -817,7 +817,8 @@ class _Builder:
                 continue
             selected.append(case)
         if not selected:
-            self.report.warnings.append(f"{self._where}: no test case matches the filter; no table was written")
+            cause = "no test case matches the filter" if self.project.test_cases else "the model has no test cases"
+            self.report.warnings.append(f"{self._where}: {cause}; no table was written")
         return selected
 
     def _b_test_case_table(self, value) -> None:
@@ -835,6 +836,8 @@ class _Builder:
 
     def _b_test_case_card(self, value) -> None:
         options = self._test_options("test_case_card", value, "id", ("id", "title", "source"))
+        if options.get("id") is None:
+            raise DiagramError("the id of a test case is required")
         case = self.project.test_case(str(options.get("id")))
         if case is None:
             raise DiagramError(f"test case '{options.get('id')}' is not defined in the model")

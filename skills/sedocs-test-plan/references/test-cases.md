@@ -61,7 +61,7 @@ Each block goes in the `content` of a section of a document spec whose `model:` 
 
 - `test_case_table`: one summary table, a row per test case with id, name, what it covers, level and priority. Value: a title, or `{title, source, use_case, module, level, priority}`; the last four keep only the matching test cases.
 - `test_case_card`: one captioned table for one test case, with a row for each field that has content. Steps are numbered; a step with its own expected result is followed by a line starting with "Expected result". Value: an id, or `{id, title, source}`.
-- `test_case_cards`: one card per test case. Value: nothing, or `{use_case, module, level, priority, source}`.
+- `test_case_cards`: one card per test case. Value: nothing, the id of a use case (only its test cases), or `{use_case, module, level, priority, source}`.
 - `test_coverage_table`: traceability. Value: a title, or `{title, source, scope}`. `scope: requirements` (default) has a row per requirement, functional then non-functional, with the test cases that cover it; `scope: use_cases` has a row per use case with the test cases that name it. A requirement without test cases shows a dash.
 
 A wrong reference or option stops the build with a message that names the section and the block, and no file is written. A filter that selects no test case writes no table and adds a warning to the build report.

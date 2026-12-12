@@ -316,30 +316,30 @@ def validate(project: Project) -> list[Issue]:
             elif target not in uc_ids:
                 error("unknown-use-case", f"use case '{uid}' {relation} '{target}', which is not defined")
 
-    for tc in project.test_cases:
-        tid = tc["id"] or f"number {project.test_cases.index(tc) + 1}"
+    for position, tc in enumerate(project.test_cases, 1):
+        who = f"test case '{tc['id']}'" if tc["id"] else f"test case number {position}"       # its place, when it has no id
         if tc["use_case"] and tc["use_case"] not in uc_ids:
-            error("unknown-use-case", f"test case '{tid}' names use case '{tc['use_case']}', which is not defined")
+            error("unknown-use-case", f"{who} names use case '{tc['use_case']}', which is not defined")
         for req_id in tc["requirements"]:
             if req_id not in requirement_ids:
-                error("unknown-requirement", f"test case '{tid}' names requirement '{req_id}', which is not defined")
+                error("unknown-requirement", f"{who} names requirement '{req_id}', which is not defined")
         for key, allowed in (("level", TEST_LEVELS), ("priority", TEST_PRIORITIES), ("status", TEST_STATUSES)):
             if tc[key] not in allowed:
-                error("invalid-value", f"test case '{tid}': {key} must be one of {', '.join(allowed)}, not '{tc[key]}'")
+                error("invalid-value", f"{who}: {key} must be one of {', '.join(allowed)}, not '{tc[key]}'")
         stray = sorted(str(key) for key in set(tc) - TEST_CASE_KEYS)
         if stray:
-            error("unknown-key", f"test case '{tid}' has unknown key(s) {', '.join(stray)}")
+            error("unknown-key", f"{who} has unknown key(s) {', '.join(stray)}")
         if not tc["steps"]:
-            error("test-no-steps", f"test case '{tid}' has no steps")
+            error("test-no-steps", f"{who} has no steps")
         for number, step in enumerate(tc["steps"], 1):
             if not step["action"]:
-                error("test-no-steps", f"step {number} of test case '{tid}' has no action")
+                error("test-no-steps", f"step {number} of {who} has no action")
             stray = sorted(str(key) for key in set(step) - {"action", "expected"})
             if stray:
                 hint = "; quote a step that contains a colon" if not step["action"] else ""
-                error("unknown-key", f"step {number} of test case '{tid}' has unknown key(s) {', '.join(stray)}{hint}")
+                error("unknown-key", f"step {number} of {who} has unknown key(s) {', '.join(stray)}{hint}")
         if not tc["expected"] and not (tc["steps"] and all(step["expected"] for step in tc["steps"])):
-            error("test-no-expected", f"test case '{tid}' has no expected result: set 'expected' or give every step its own")
+            error("test-no-expected", f"{who} has no expected result: set 'expected' or give every step its own")
 
     for relation, graph in (
         ("include", {u["id"]: u["includes"] for u in project.use_cases}),
