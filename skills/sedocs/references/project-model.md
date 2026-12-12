@@ -52,7 +52,7 @@ context:
     - {actor: receptionist, direction: in, label: Appointment data}    # in: towards the system
     - {actor: receptionist, direction: out, label: Calendar}           # out: from the system
 
-diagrams:                               # optional: saved diagram settings and behavior diagrams
+diagrams:                               # optional: saved diagram settings and diagrams with their own content
   - id: uc-scheduling
     type: usecase
     module: M1
@@ -62,6 +62,10 @@ diagrams:                               # optional: saved diagram settings and b
     use_case: UC-1.01                   # optional link to the use case it details
     nodes: [...]
     flows: [...]
+  - id: ER-01                           # class and er diagrams too; see the references of the
+    type: er                            # skill sedocs-structure
+    entities: [...]
+    relationships: [...]
 
 team:                                   # optional
   - {name: Jane Doe, role: Business analyst}
@@ -73,7 +77,7 @@ Identifiers are free text: keep the convention the project already uses (FR-01, 
 
 Errors (exit code 1): `missing-field`, `duplicate-id`, `invalid-value`, `unknown-key`, `unknown-actor`, `unknown-requirement`, `unknown-module`, `unknown-use-case`, `unknown-diagram-type`, `self-reference`, `include-cycle`, `generalization-cycle`.
 
-Each entry of `diagrams` of type `activity`, `state` or `sequence` is checked too. Its messages start with `diagram '<id>':` and its own codes start with the type, for example `activity-...`.
+Each entry of `diagrams` of type `activity`, `state`, `sequence`, `class` or `er` is checked too. Its messages start with `diagram '<id>':` and its own codes start with the type, for example `activity-...`. The id of such an entry must be unique among the diagrams.
 
 Warnings (the model is probably incomplete):
 

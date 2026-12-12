@@ -59,12 +59,12 @@ def test_the_model_check_reports_the_problems_of_its_diagrams(example_data):
 
 def test_diagram_ids_and_types_are_checked(example_data):
     example_data["diagrams"][1]["id"] = "AD-01"                      # same id as the first one
-    example_data["diagrams"].append({"id": "CD-01", "type": "class"})
+    example_data["diagrams"].append({"id": "DP-01", "type": "deployment"})
     example_data["diagrams"].append({"type": "sequence", "participants": [], "steps": []})
     found = validate(Project(example_data))
     assert {"duplicate-id", "unknown-diagram-type", "missing-field"} <= codes(found)
     unknown = next(issue for issue in found if issue.code == "unknown-diagram-type")
-    assert "diagram 'CD-01'" in unknown.message and all(kind in unknown.message for kind in ALL_TYPES)
+    assert "diagram 'DP-01'" in unknown.message and all(kind in unknown.message for kind in ALL_TYPES)
 
 
 def test_saved_use_case_diagram_settings_are_still_accepted(example_data):
@@ -183,10 +183,10 @@ def test_an_invalid_inline_diagram_stops_the_build_and_names_its_figure(tmp_path
 
 
 def test_an_unknown_diagram_type_in_a_figure_lists_the_types(tmp_path, capsys):
-    spec = _spec(tmp_path, {"title": "Classes", "diagram": {"type": "class"}})
+    spec = _spec(tmp_path, {"title": "Nodes", "diagram": {"type": "deployment"}})
     assert main(["build", spec, "-o", str(tmp_path / "out.docx")]) == 1
     err = capsys.readouterr().err
-    assert "unknown diagram type 'class'" in err and all(kind in err for kind in ALL_TYPES)
+    assert "unknown diagram type 'deployment'" in err and all(kind in err for kind in ALL_TYPES)
 
 
 # ---------------------------------------------------------------- scaffold
