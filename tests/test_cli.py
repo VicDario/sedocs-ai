@@ -73,3 +73,39 @@ def test_doctor_lists_the_tools(capsys):
     assert main(["doctor"]) == 0
     out = capsys.readouterr().out
     assert "python-docx" in out and "PyYAML" in out
+
+
+# ---------------------------------------------------------------- inspect: a file that is not a readable document
+def _not_documents(tmp_path) -> dict:
+    (tmp_path / "empty.docx").write_bytes(b"")
+    (tmp_path / "folder.docx").mkdir()
+    (tmp_path / "notes.docx").write_text("plain text, not a Word document\n", encoding="utf-8")
+    (tmp_path / "broken.docx").write_bytes(b"PK\x03\x04 not really a package")
+    return {
+        "missing.docx": "document not found: ",
+        "folder.docx": "document not found: ",
+        "empty.docx": " cannot be read as a Word document",
+        "notes.docx": " cannot be read as a Word document",
+        "broken.docx": " cannot be read as a Word document",
+    }
+
+
+@pytest.mark.parametrize("name", ["missing.docx", "folder.docx", "empty.docx", "notes.docx", "broken.docx"])
+def test_inspect_of_a_file_that_is_not_a_document_ends_with_one_error_line(name, tmp_path, capsys):
+    expected = _not_documents(tmp_path)[name]
+    assert main(["inspect", str(tmp_path / name)]) == 1
+    captured = capsys.readouterr()
+    lines = captured.err.strip().splitlines()
+    assert captured.out == "" and len(lines) == 1 and "Traceback" not in captured.err
+    assert lines[0].startswith("error: ") and expected in lines[0] and str(tmp_path / name) in lines[0]
+
+
+@pytest.mark.skipif(not HAS_CONVERTER, reason="no SVG converter installed")
+def test_inspect_reads_a_document_whatever_its_file_name(tmp_path, capsys):
+    built = tmp_path / "report.docx"
+    assert main(["build", str(EXAMPLE / "document.yaml"), "-o", str(built)]) == 0
+    renamed = tmp_path / "report.bak"
+    built.rename(renamed)
+    capsys.readouterr()
+    assert main(["inspect", str(renamed)]) == 0
+    assert "tables: 14  figures: 8" in capsys.readouterr().out
