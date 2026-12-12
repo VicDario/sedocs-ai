@@ -160,6 +160,212 @@ use_cases:
     requirements: [FR-06]
     purpose: See the previous visits of a pet before or during a visit.
 
+# Test cases: derived from the use cases and the requirements above. The data is invented.
+test_cases:
+  - id: TC-01
+    name: Book an appointment in a free slot
+    use_case: UC-1.01
+    requirements: [FR-01]
+    level: system
+    priority: high
+    preconditions:
+      - The receptionist is signed in.
+      - The pet Luna is registered with an active client.
+    data:
+      - "Pet: Luna"
+      - "Veterinarian: Dr. Rivera"
+      - "Slot: next Monday at 10:00"
+    steps:
+      - action: Search for the pet Luna by name.
+        expected: The system shows Luna and the free slots of the week.
+      - action: Select Dr. Rivera and the Monday 10:00 slot, then confirm.
+        expected: The system stores the appointment with status Booked.
+    expected: The appointment is stored and the pet owner receives a confirmation.
+  - id: TC-02
+    name: Register the client and the pet while booking
+    use_case: UC-1.01
+    requirements: [FR-03]
+    level: system
+    priority: medium
+    preconditions:
+      - The receptionist is signed in.
+      - The pet Milo is not registered.
+    data:
+      - "Client: Sam Taylor"
+      - "Pet: Milo, cat"
+    steps:
+      - action: Search for the pet Milo and find no result.
+        expected: The system offers to register the client and the pet.
+      - action: Register the client Sam Taylor and the pet Milo.
+        expected: The system continues the booking with Milo selected.
+    expected: The booking is completed for the newly registered pet.
+  - id: TC-03
+    name: Slot taken while the receptionist confirms
+    use_case: UC-1.01
+    level: system
+    priority: high
+    preconditions:
+      - Another receptionist books the same slot just before this one confirms.
+    data:
+      - "Slot: next Monday at 10:00"
+    steps:
+      - action: Select the slot and confirm after it was booked by someone else.
+        expected: The system reports that the slot was taken.
+      - action: Pick another free slot.
+        expected: The system stores the new appointment.
+    expected: No overlapping appointment is stored for the veterinarian.
+  - id: TC-04
+    name: Booking is refused for a pet without an active client
+    use_case: UC-1.01
+    requirements: [FR-01, FR-03]
+    level: integration
+    priority: medium
+    preconditions:
+      - The pet Rex belongs to a client that is marked inactive.
+    steps:
+      - Try to book an appointment for Rex.
+    expected: The system refuses the booking and states that the client is not active.
+  - id: TC-05
+    name: Reschedule an appointment
+    use_case: UC-1.02
+    level: system
+    priority: medium
+    preconditions:
+      - An appointment for Luna exists next Monday at 10:00.
+    data:
+      - "New slot: next Tuesday at 11:00"
+    steps:
+      - action: Open the appointment and choose the Tuesday 11:00 slot.
+        expected: The system frees the Monday slot and stores the new one.
+      - action: Check the message received by the pet owner.
+        expected: The message states the new date and time.
+    expected: The appointment moved to the new slot and the owner was notified.
+  - id: TC-06
+    name: Cancel an appointment
+    use_case: UC-1.03
+    level: system
+    priority: medium
+    preconditions:
+      - An appointment for Luna exists next Monday at 10:00.
+    steps:
+      - Open the appointment and cancel it.
+      - Open the calendar of the veterinarian.
+    expected: The appointment is cancelled, the slot is free again and the owner is notified.
+  - id: TC-07
+    name: Register a client with two pets
+    use_case: UC-1.04
+    level: system
+    priority: low
+    data:
+      - "Client: Alex Morgan"
+      - "Pets: Bella (dog), Pepper (cat)"
+    steps:
+      - Register the client Alex Morgan.
+      - Add the pets Bella and Pepper to that client.
+    expected: Both pets are listed under the client and can be selected when booking.
+  - id: TC-08
+    name: Confirmation is sent through the email service
+    use_case: UC-1.05
+    level: integration
+    priority: high
+    preconditions:
+      - The email service is reachable.
+    steps:
+      - action: Book an appointment for a pet whose owner has an email address.
+        expected: The system sends one message to the email service.
+      - action: Simulate a delivery failure from the email service.
+        expected: The system records the failure.
+    expected: The owner receives the confirmation, and a failed delivery is recorded.
+  - id: TC-09
+    name: Record a visit
+    use_case: UC-2.01
+    level: system
+    priority: high
+    preconditions:
+      - The veterinarian is signed in.
+      - An appointment for Luna exists and was not cancelled.
+    data:
+      - "Diagnosis: ear infection"
+      - "Treatment: ear drops for seven days"
+    steps:
+      - Open the appointment of Luna.
+      - Enter the diagnosis and the treatment.
+      - Save the visit.
+    expected: The visit is stored with the diagnosis and the treatment.
+  - id: TC-10
+    name: Visit cannot be recorded for a cancelled appointment
+    use_case: UC-2.01
+    requirements: [FR-05]
+    level: integration
+    priority: medium
+    preconditions:
+      - The appointment of Luna was cancelled.
+    steps:
+      - Try to record a visit for that appointment.
+    expected: The system refuses to record the visit.
+  - id: TC-11
+    name: Add a prescription to a visit
+    use_case: UC-2.02
+    level: system
+    priority: medium
+    preconditions:
+      - A visit of Luna is being recorded.
+    data:
+      - "Medication: amoxicillin, 50 mg twice a day"
+    steps:
+      - action: Add the medication to the visit.
+        expected: The prescription appears in the visit.
+      - action: Save the visit.
+        expected: The visit is stored with the prescription.
+    expected: The saved visit includes the prescription.
+  - id: TC-12
+    name: Review the clinical history of a pet
+    use_case: UC-2.03
+    level: system
+    priority: medium
+    preconditions:
+      - Luna has three recorded visits.
+    steps:
+      - Open the clinical history of Luna.
+    expected: The three visits are listed from the most recent to the oldest.
+  - id: TC-13
+    name: Screens respond under load
+    requirements: [NFR-01]
+    level: system
+    type: performance
+    priority: medium
+    preconditions:
+      - A test environment with the data of a full week of appointments.
+    data:
+      - "Load: 20 concurrent users"
+    steps:
+      - Open the calendar, the search and the clinical history with 20 concurrent users.
+      - Measure the response time of every screen.
+    expected: Every screen responds in under 2 seconds.
+  - id: TC-14
+    name: Clinical records are hidden from other roles
+    requirements: [NFR-02]
+    level: system
+    type: security
+    priority: high
+    preconditions:
+      - A receptionist account and a veterinarian account exist.
+    steps:
+      - action: Sign in as a receptionist and try to open the clinical history of Luna.
+        expected: The system denies access.
+      - action: Sign in as a veterinarian and open the same history.
+        expected: The system shows the history.
+  - id: TC-15
+    name: A receptionist books without leaving the calendar
+    requirements: [NFR-03]
+    level: acceptance
+    type: usability
+    priority: low
+    steps:
+      - Book an appointment starting from the calendar screen.
+      - Count the screens that were opened.
+    expected: The appointment is booked without leaving the calendar screen.
+
 context:
   flows:
     - actor: receptionist

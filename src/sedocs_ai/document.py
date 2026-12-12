@@ -26,7 +26,7 @@ from docx.shared import Cm, Inches, Pt, RGBColor, Twips
 from . import citations, i18n
 from .context import render_context_diagram
 from .diagrams import ALL_TYPES, ENTRY_TYPES, find, render_entry
-from .model import ModelError, Project, load_project, validate
+from .model import TEST_LEVELS, TEST_PRIORITIES, ModelError, Project, load_project, validate
 from .profile import ProfileError, load_profile
 from .raster import RenderError, png_size, svg_to_png
 from .usecase import DiagramError, render_use_case_diagram
@@ -36,7 +36,8 @@ PLACEHOLDERS = ("title", "project", "organization", "responsible", "date", "vers
 PAGE_SIZES = {"letter": (Inches(8.5), Inches(11)), "a4": (Cm(21), Cm(29.7))}
 ALIGN = {"justify": WD_ALIGN_PARAGRAPH.JUSTIFY, "left": WD_ALIGN_PARAGRAPH.LEFT}
 MODEL_BLOCKS = ("actors_table", "requirements_table", "business_rules_table", "use_case_table", "use_case_card",
-                "use_case_cards", "traceability_table", "data_dictionary")
+                "use_case_cards", "traceability_table", "data_dictionary", "test_case_table", "test_case_card",
+                "test_case_cards", "test_coverage_table")
 HEADING_SIZES = {1: 16, 2: 13, 3: 11.5}     # points, for the three heading levels
 DIAGRAM_PX_PER_INCH = 200     # diagrams are drawn at this scale, so their text prints at about 7 pt
 BLOCKS = ("paragraph", "bullets", "numbered", "table", "figure", "page_break", "references") + MODEL_BLOCKS
@@ -384,6 +385,7 @@ class _Builder:
             raise BuildError(f"section '{where}': unknown block '{kind}' (known: {', '.join(BLOCKS)})")
         if kind in MODEL_BLOCKS and self.project is None:
             raise BuildError(f"section '{where}': block '{kind}' needs a project model; set 'model:' in the spec")
+        self._where = f"section '{where}', block '{kind}'"
         try:
             getattr(self, "_b_" + kind)(value)
         except (DiagramError, RenderError, citations.CitationError) as exc:
@@ -782,6 +784,104 @@ class _Builder:
                            [self._label("id"), self._label("requirement"), self._label("use_cases"),
                             self._label("business_rules")], rows, options.get("source"),
                            widths=[11, 37, 28, 24], center=(0,))
+
+    # ------------------------------------------------------------------ test plan
+    def _test_options(self, block: str, value, default_key: str, allowed: tuple[str, ...]) -> dict:
+        try:
+            return self._options(block, value, default_key, allowed)
+        except BuildError as exc:
+            # reported with its section and block, like every diagram problem, so the block is not named twice
+            raise DiagramError(str(exc).removeprefix(f"{block}: ")) from exc
+
+    def _test_cases_of(self, options: dict) -> list[dict]:
+        """Test cases that pass the `use_case`, `module`, `level` and `priority` filters of a block."""
+        project = self.project
+        use_case, module = options.get("use_case"), options.get("module")
+        if use_case is not None and project.use_case(str(use_case)) is None:
+            raise DiagramError(f"use case '{use_case}' is not defined in the model")
+        if module is not None and project.module(str(module)) is None:
+            raise DiagramError(f"module '{module}' is not defined in the model")
+        for key, allowed in (("level", TEST_LEVELS), ("priority", TEST_PRIORITIES)):
+            if options.get(key) is not None and options[key] not in allowed:
+                raise DiagramError(f"unknown {key} '{options[key]}' (use {', '.join(allowed[:-1])} or {allowed[-1]})")
+        selected = []
+        for case in project.test_cases:
+            owner = project.use_case(case["use_case"]) if case["use_case"] else None
+            if use_case is not None and case["use_case"] != str(use_case):
+                continue
+            if module is not None and (owner is None or owner["module"] != str(module)):
+                continue
+            if options.get("level") is not None and case["level"] != options["level"]:
+                continue
+            if options.get("priority") is not None and case["priority"] != options["priority"]:
+                continue
+            selected.append(case)
+        if not selected:
+            self.report.warnings.append(f"{self._where}: no test case matches the filter; no table was written")
+        return selected
+
+    def _b_test_case_table(self, value) -> None:
+        options = self._test_options("test_case_table", value, "title",
+                                     ("title", "source", "use_case", "module", "level", "priority"))
+        cases = self._test_cases_of(options)
+        if not cases:
+            return
+        none = self._label("none")
+        rows = [[c["id"], c["name"], "\n".join(part for part in (c["use_case"], ", ".join(c["requirements"])) if part) or none,
+                 self._label("level_" + c["level"]), self._label("priority_" + c["priority"])] for c in cases]
+        self._titled_table(str(options.get("title") or self._label("test_cases")),
+                           [self._label(key) for key in ("id", "name", "covers", "level", "priority")], rows,
+                           options.get("source"), widths=[11, 33, 24, 16, 16], center=(0, 3, 4))
+
+    def _b_test_case_card(self, value) -> None:
+        options = self._test_options("test_case_card", value, "id", ("id", "title", "source"))
+        case = self.project.test_case(str(options.get("id")))
+        if case is None:
+            raise DiagramError(f"test case '{options.get('id')}' is not defined in the model")
+        uc = self.project.use_case(case["use_case"]) if case["use_case"] else None
+        expected_label = self._label("expected_result")
+        steps = []
+        for number, step in enumerate(case["steps"], 1):
+            steps.append(f"{number}. {step['action']}")
+            if step["expected"]:
+                steps.append(f"{expected_label}: {step['expected']}")
+        entries = [
+            ("id", case["id"]), ("name", case["name"]), ("use_case", f"{uc['id']} {uc['name']}" if uc else ""),
+            ("requirements", ", ".join(case["requirements"])), ("level", self._label("level_" + case["level"])),
+            ("test_type", case["type"]), ("priority", self._label("priority_" + case["priority"])),
+            ("preconditions", "\n".join(case["preconditions"])), ("test_data", "\n".join(case["data"])),
+            ("steps", "\n".join(steps)), ("expected_result", case["expected"]),
+            ("status", self._label("status_" + case["status"])),
+        ]
+        rows = [[self._label(key), text] for key, text in entries if text]
+        title = options.get("title") or f"{self._label('test_case')} {case['id']}: {case['name']}"
+        self._titled_table(str(title), ["", ""], rows, options.get("source"), widths=[24, 76], label_cols=(0,))
+
+    def _b_test_case_cards(self, value) -> None:
+        # Each card is titled after its own test case, so there is no shared title to set.
+        options = self._test_options("test_case_cards", value, "use_case", ("use_case", "module", "level", "priority", "source"))
+        for case in self._test_cases_of(options):
+            card = {"id": case["id"]}
+            if "source" in options:
+                card["source"] = options["source"]
+            self._b_test_case_card(card)
+
+    def _b_test_coverage_table(self, value) -> None:
+        options = self._test_options("test_coverage_table", value, "title", ("title", "source", "scope"))
+        scope = options.get("scope", "requirements")
+        none = self._label("none")
+        if scope == "requirements":
+            rows = [[r["id"], r["name"], ", ".join(c["id"] for c in self.project.test_cases if r["id"] in self.project.covers(c)) or none]
+                    for r in self.project.functional + self.project.non_functional]
+            columns = [self._label("id"), self._label("requirement"), self._label("test_cases")]
+        elif scope == "use_cases":
+            rows = [[u["id"], u["name"], ", ".join(c["id"] for c in self.project.test_cases if c["use_case"] == u["id"]) or none]
+                    for u in self.project.use_cases]
+            columns = [self._label("id"), self._label("use_case"), self._label("test_cases")]
+        else:
+            raise DiagramError(f"unknown scope '{scope}' (use requirements or use_cases)")
+        self._titled_table(str(options.get("title") or self._label("test_coverage")), columns, rows, options.get("source"),
+                           widths=[12, 36, 52], center=(0,))
 
     # ------------------------------------------------------------------ references
     def _b_references(self, value) -> None:

@@ -14,6 +14,11 @@ import yaml
 from . import i18n
 
 
+TEST_LEVELS = ("unit", "integration", "system", "acceptance")
+TEST_PRIORITIES = ("high", "medium", "low")
+TEST_STATUSES = ("not_run", "passed", "failed", "blocked")
+
+
 class ModelError(Exception):
     """The file cannot be read as a project model at all."""
 
@@ -65,6 +70,7 @@ class Project:
         self.business_rules = [self._rule(r) for r in self._mappings("business_rules", data.get("business_rules"))]
         self.modules = [dict(m) for m in self._mappings("modules", data.get("modules"))]
         self.use_cases = [self._use_case(u) for u in self._mappings("use_cases", data.get("use_cases"))]
+        self.test_cases = [self._test_case(c) for c in self._mappings("test_cases", data.get("test_cases"))]
         self.team = [dict(m) for m in self._mappings("team", data.get("team"))]
         context = data.get("context") or {}
         self.context_flows = [dict(f) for f in self._mappings("context.flows", context.get("flows") if isinstance(context, dict) else None)]
@@ -124,6 +130,30 @@ class Project:
             uc[key] = _text_list(raw.get(key))
         return uc
 
+    @staticmethod
+    def _test_case(raw: dict) -> dict:
+        case = dict(raw)
+        case["id"] = str(raw.get("id") or "")
+        case["name"] = str(raw.get("name") or "")
+        case["use_case"] = str(raw["use_case"]) if raw.get("use_case") else ""
+        case["requirements"] = _text_list(raw.get("requirements"))
+        for key, default in (("level", "system"), ("type", "functional"), ("priority", "medium"), ("status", "not_run")):
+            case[key] = str(raw.get(key) or default)
+        for key in ("preconditions", "data"):
+            case[key] = _text_list(raw.get(key))
+        steps = []
+        for item in _as_list(raw.get("steps")):
+            if isinstance(item, dict):
+                step = dict(item)
+                step["action"] = str(item.get("action") or "").strip()
+                step["expected"] = str(item.get("expected") or "")
+            else:
+                step = {"action": "" if item is None else str(item).strip(), "expected": ""}
+            steps.append(step)
+        case["steps"] = steps
+        case["expected"] = str(raw.get("expected") or "")
+        return case
+
     # ------------------------------------------------------------------ lookups
     def actor(self, actor_id: str) -> dict | None:
         return next((a for a in self.actors if a["id"] == actor_id), None)
@@ -136,6 +166,14 @@ class Project:
 
     def requirement(self, req_id: str) -> dict | None:
         return next((r for r in self.functional + self.non_functional if r["id"] == req_id), None)
+
+    def test_case(self, case_id: str) -> dict | None:
+        return next((c for c in self.test_cases if c["id"] == case_id), None)
+
+    def covers(self, case: dict) -> list[str]:
+        """Requirement ids a test case covers: the ones it lists and those of its use case, without repeats."""
+        uc = self.use_case(case["use_case"]) if case["use_case"] else None
+        return list(dict.fromkeys(case["requirements"] + (uc["requirements"] if uc else [])))
 
     def use_cases_of(self, module_id: str | None) -> list[dict]:
         if module_id is None:
@@ -167,6 +205,10 @@ def load_project(path: str | Path) -> Project:
 
 
 # ---------------------------------------------------------------------- validation
+TEST_CASE_KEYS = {"id", "name", "use_case", "requirements", "level", "type", "priority", "preconditions", "data",
+                  "steps", "expected", "status"}
+
+
 def _duplicates(ids: list[str]) -> list[str]:
     seen, repeated = set(), []
     for item in ids:
@@ -221,6 +263,7 @@ def validate(project: Project) -> list[Issue]:
         "business rule": project.business_rules,
         "module": project.modules,
         "use case": project.use_cases,
+        "test case": project.test_cases,
     }
     for label, items in collections.items():
         ids = [str(item.get("id") or "") for item in items]
@@ -273,6 +316,31 @@ def validate(project: Project) -> list[Issue]:
             elif target not in uc_ids:
                 error("unknown-use-case", f"use case '{uid}' {relation} '{target}', which is not defined")
 
+    for tc in project.test_cases:
+        tid = tc["id"] or f"number {project.test_cases.index(tc) + 1}"
+        if tc["use_case"] and tc["use_case"] not in uc_ids:
+            error("unknown-use-case", f"test case '{tid}' names use case '{tc['use_case']}', which is not defined")
+        for req_id in tc["requirements"]:
+            if req_id not in requirement_ids:
+                error("unknown-requirement", f"test case '{tid}' names requirement '{req_id}', which is not defined")
+        for key, allowed in (("level", TEST_LEVELS), ("priority", TEST_PRIORITIES), ("status", TEST_STATUSES)):
+            if tc[key] not in allowed:
+                error("invalid-value", f"test case '{tid}': {key} must be one of {', '.join(allowed)}, not '{tc[key]}'")
+        stray = sorted(str(key) for key in set(tc) - TEST_CASE_KEYS)
+        if stray:
+            error("unknown-key", f"test case '{tid}' has unknown key(s) {', '.join(stray)}")
+        if not tc["steps"]:
+            error("test-no-steps", f"test case '{tid}' has no steps")
+        for number, step in enumerate(tc["steps"], 1):
+            if not step["action"]:
+                error("test-no-steps", f"step {number} of test case '{tid}' has no action")
+            stray = sorted(str(key) for key in set(step) - {"action", "expected"})
+            if stray:
+                hint = "; quote a step that contains a colon" if not step["action"] else ""
+                error("unknown-key", f"step {number} of test case '{tid}' has unknown key(s) {', '.join(stray)}{hint}")
+        if not tc["expected"] and not (tc["steps"] and all(step["expected"] for step in tc["steps"])):
+            error("test-no-expected", f"test case '{tid}' has no expected result: set 'expected' or give every step its own")
+
     for relation, graph in (
         ("include", {u["id"]: u["includes"] for u in project.use_cases}),
         ("generalization", {u["id"]: [u["specializes"]] if u["specializes"] else [] for u in project.use_cases}),
@@ -312,6 +380,18 @@ def validate(project: Project) -> list[Issue]:
             warning("orphan-use-case", f"use case '{uc['id']}' has no actor and no other use case includes it")
         if uc["id"] and not uc["requirements"]:
             warning("untraced-use-case", f"use case '{uc['id']}' is not linked to any requirement")
+    if project.test_cases:
+        for tc in project.test_cases:
+            if tc["id"] and not (tc["use_case"] or tc["requirements"]):
+                warning("untraced-test-case", f"test case '{tc['id']}' is not linked to any use case or requirement")
+        tested = {req for tc in project.test_cases for req in project.covers(tc)}
+        for req in project.functional + project.non_functional:
+            if req["id"] and req["id"] not in tested:
+                warning("untested-requirement", f"requirement '{req['id']}' is not covered by any test case")
+        named = {tc["use_case"] for tc in project.test_cases}
+        for uc in project.use_cases:
+            if uc["id"] and uc["id"] not in named:
+                warning("untested-use-case", f"use case '{uc['id']}' is not named by any test case")
     return issues
 
 
