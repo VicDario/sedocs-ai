@@ -4,14 +4,14 @@
 
 Software engineering documents from a single project model.
 
-You describe a project once, in one YAML file: actors, requirements, business rules, modules and use cases. `sedocs` validates that model and generates the artefacts from it: UML use case diagrams, a context diagram, activity, state machine and sequence diagrams, class and entity-relationship diagrams with their data dictionary, requirement and traceability tables, use case cards, and the Word document that holds them. Because everything comes from the same model, identifiers and names stay consistent across the whole document.
+You describe a project once, in one YAML file: actors, requirements, business rules, modules and use cases. `sedocs` validates that model and generates the artefacts from it: UML use case diagrams, a context diagram, activity, state machine and sequence diagrams, class and entity-relationship diagrams with their data dictionary, requirement and traceability tables, use case cards, test cases with their coverage table, and the Word document that holds them. It also reviews a finished document against a rubric or checklist. Because everything comes from the same model, identifiers and names stay consistent across the whole document.
 
 The repository has two layers:
 
 - **A command-line tool**, `sedocs`, that works on its own.
 - **Agent skills** that teach an AI coding agent how to use the tool: what to ask, which rules to follow and how to check the result. They are packaged as a Claude Code plugin and are plain Markdown folders, so other agents can use them too.
 
-Status: version 0.3. See [Roadmap](#roadmap) for what is not covered yet.
+Status: version 0.4. See [Roadmap](#roadmap) for what is not covered yet.
 
 ## Install
 
@@ -68,6 +68,8 @@ sedocs build examples/harbor-clinic/document.yaml
 | `sedocs render class MODEL --diagram-id ID -o FILE` | Class diagram; the same form draws `er`, the entity-relationship diagram in crow's foot notation |
 | `sedocs build SPEC [-o FILE.docx]` | Builds the Word document |
 | `sedocs inspect FILE.docx` | Outline, captions and loose ends of a document |
+| `sedocs text FILE.docx [-o FILE]` | The content of a document as plain text, in reading order |
+| `sedocs review FILE.docx --rubric RUBRIC.yaml` | Reviews a document against a rubric or checklist: automatic checks, judgments with evidence from `--judgments`, a Markdown report with the score and what is missing |
 | `sedocs preview FILE.docx` | PDF and one image per page |
 | `sedocs doctor` | Which external tools are installed |
 
@@ -91,16 +93,17 @@ The spec, the content blocks and the profile settings are documented in [`skills
 | `sedocs-use-cases` | Actors, use cases, relations, cards, use case and context diagrams |
 | `sedocs-behavior` | Activity, state machine and sequence diagrams, each an entry of the model |
 | `sedocs-structure` | Class diagrams, entity-relationship diagrams and the data dictionary |
+| `sedocs-test-plan` | Test cases traced to use cases and requirements, and the test plan document |
 | `sedocs-document` | The Word document: cover, sections, tables, figures, citations, templates |
+| `sedocs-review` | Reviewing a document against a rubric or checklist and reporting what is missing |
 
-Each skill can be used alone. In Claude Code they are invoked as `/sedocs-ai:sedocs`, `/sedocs-ai:sedocs-use-cases`, `/sedocs-ai:sedocs-behavior`, `/sedocs-ai:sedocs-structure` and `/sedocs-ai:sedocs-document`, or picked up automatically from the request.
+Each skill can be used alone. In Claude Code they are invoked as `/sedocs-ai:sedocs`, `/sedocs-ai:sedocs-use-cases`, `/sedocs-ai:sedocs-behavior`, `/sedocs-ai:sedocs-structure`, `/sedocs-ai:sedocs-test-plan`, `/sedocs-ai:sedocs-document` and `/sedocs-ai:sedocs-review`, or picked up automatically from the request.
 
 ## Roadmap
 
 Not covered in this version:
 
 - Planning artefacts: work breakdown structure, Gantt chart, responsibility matrix.
-- A test plan skill and a rubric or checklist review skill.
 - Slide decks.
 
 Known limits: automatic layout handles two columns of use cases and reports any line that crosses a use case, to be fixed with manual positions; the table of contents is a Word field that Word fills in when it is updated.
