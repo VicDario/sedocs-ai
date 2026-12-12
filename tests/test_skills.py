@@ -18,8 +18,8 @@ def parts(path: Path) -> tuple[dict, str]:
 
 
 def test_the_expected_skills_exist():
-    assert [p.parent.name for p in SKILLS] == ["sedocs", "sedocs-behavior", "sedocs-document", "sedocs-structure", "sedocs-test-plan",
-                                              "sedocs-use-cases"]
+    assert [p.parent.name for p in SKILLS] == ["sedocs", "sedocs-behavior", "sedocs-document", "sedocs-review", "sedocs-structure",
+                                              "sedocs-test-plan", "sedocs-use-cases"]
 
 
 @pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
@@ -34,7 +34,7 @@ def test_skill_contract(path):
     for reference in re.findall(r"`(references/[^`]+)`", body):
         assert (path.parent / reference).is_file(), reference
     for command in re.findall(r"`sedocs ([a-z]+)", body):
-        assert command in {"init", "check", "render", "build", "preview", "inspect", "doctor"}, command
+        assert command in {"init", "check", "render", "build", "preview", "inspect", "doctor", "review", "text"}, command
 
 
 def test_plugin_manifests_agree():
