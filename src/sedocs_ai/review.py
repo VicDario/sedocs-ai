@@ -147,6 +147,9 @@ def _read_yaml(path, what: str):
         raise ReviewError(f"{what} file {target} is not valid YAML") from exc
 
 
+MAX_POINTS = 1000000        # a larger value is a mistake, and one too large for a float cannot be printed
+
+
 def _number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value == value and abs(value) != float("inf")
 
@@ -206,7 +209,7 @@ def _normalise_rubric(raw, source: str) -> dict:
     try:
         lang = i18n.language(head.get("language")) if not isinstance(head.get("language"), (dict, list)) else None
     except ValueError as exc:
-        raise ReviewError(f"rubric {source}: {exc}") from exc
+        raise ReviewError(f"rubric {source}: 'rubric.language' is en or es, found {head.get('language')!r}") from exc
     if lang is None:
         raise ReviewError(f"rubric {source}: 'rubric.language' is a code such as en or es")
     criteria = raw.get("criteria")
@@ -230,6 +233,8 @@ def _normalise_rubric(raw, source: str) -> dict:
         if _text(item.get("name")) is None:
             raise ReviewError(f"{where}: 'name' is required")
         points = 1 if item.get("points") is None else item["points"]
+        if isinstance(points, (int, float)) and not isinstance(points, bool) and points > MAX_POINTS:
+            raise ReviewError(f"{where}: 'points' is at most {MAX_POINTS}")
         if not _number(points) or points < 0:
             raise ReviewError(f"{where}: 'points' is a number of at least 0")
         description = item.get("description")
@@ -271,6 +276,9 @@ def _normalise_judgments(raw, source: str) -> dict:
         if _text(item.get("evidence")) is None:
             raise ReviewError(f"{where}: 'evidence' is required: quote what the document says and where")
         points = item.get("points")
+        if points is not None and item["status"] != "partial":
+            raise ReviewError(f"{where}: 'points' goes only with a partial judgment; "
+                              f"a {item['status']} one gets {'all' if item['status'] == 'met' else 'none'} of the points")
         if points is not None and (not _number(points) or points < 0):
             raise ReviewError(f"{where}: 'points' is a number of at least 0")
         lacking = item.get("missing")
