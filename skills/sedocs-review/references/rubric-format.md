@@ -12,7 +12,7 @@ criteria:
   - id: RS-01              # required, unique
     name: States its purpose in an introduction   # required
     description: The document opens with an introduction.   # optional, shown for pending criteria
-    points: 1              # number of at least 0; default 1
+    points: 1              # number from 0 to 1000000; default 1
     checks:                # optional
       - heading: introduction
 ```
@@ -54,12 +54,12 @@ RS-11:
     Table 2 writes FR-01 "The system shall let the receptionist book an appointment ...".
     FR-06 has no condition that says when it is done.
   missing: Add a condition to FR-06 that says when the visit history is shown correctly.
-  points: 2                # optional; between 0 and the points of the criterion
+  points: 2                # only with partial; between 0 and the points of the criterion
 ```
 
 - `evidence` is required: what the document says, quoted, and where. The report table shows it.
 - `missing` is required for `partial` and `missing`, and is an error on `met`: what the document lacks for this criterion, written as an action. The list "What is missing" shows it instead of the evidence.
-- `partial` earns `points`, or half of the criterion when `points` is left out. `met` earns all, `missing` none.
+- `partial` earns `points`, or half of the criterion when `points` is left out. `met` earns all, `missing` none; `points` on a `met` or `missing` judgment is an error.
 - A judgment overrides the automatic result of its criterion. An id that is not in the rubric is an error.
 
 ## Turning the user's checklist into a rubric

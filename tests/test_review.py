@@ -783,3 +783,46 @@ def test_the_caption_filter_applies_to_typed_captions(tmp_path):
     assert [found[k]["status"] for k in "ABC"] == ["met", "missing", "met"]
     assert found["A"]["evidence"] == "1 table caption containing 'REQUISITOS' found (1 typed by hand), at least 1 needed"
     assert found["B"]["evidence"] == "1 table caption containing 'requisitos' found (1 typed by hand), at least 2 needed"
+
+
+# ---------------------------------------------------------------- values that used to slip through
+def _files(tmp_path, rubric: dict, judgments: dict | None = None) -> list[str]:
+    document = docx.Document()
+    document.add_heading("Introduction", level=1)
+    document.save(str(tmp_path / "doc.docx"))
+    (tmp_path / "rubric.yaml").write_text(yaml.safe_dump(rubric, sort_keys=False), encoding="utf-8")
+    args = ["review", str(tmp_path / "doc.docx"), "--rubric", str(tmp_path / "rubric.yaml")]
+    if judgments is not None:
+        (tmp_path / "judgments.yaml").write_text(yaml.safe_dump(judgments, sort_keys=False), encoding="utf-8")
+        args += ["--judgments", str(tmp_path / "judgments.yaml")]
+    return args
+
+
+def _one_error_line(capsys) -> str:
+    captured = capsys.readouterr()
+    lines = captured.err.strip().splitlines()
+    assert captured.out == "" and len(lines) == 1 and lines[0].startswith("error: ") and "Traceback" not in captured.err
+    return lines[0]
+
+
+@pytest.mark.parametrize("judgment", [
+    {"status": "met", "evidence": "It is there.", "points": 1},
+    {"status": "missing", "evidence": "Not found.", "missing": "Add it.", "points": 2},
+])
+def test_points_in_a_judgment_that_is_not_partial_are_refused_instead_of_dropped(judgment, tmp_path, capsys):
+    rubric = {"rubric": {"name": "R"}, "criteria": [{"id": "A", "name": "A criterion", "points": 3}]}
+    assert main(_files(tmp_path, rubric, {"A": judgment})) == 1
+    assert "criterion 'A': 'points' goes only with a partial judgment" in _one_error_line(capsys)
+
+
+@pytest.mark.parametrize("points", [10 ** 400, float("inf"), 1_000_001])
+def test_points_of_a_criterion_have_an_upper_limit(points, tmp_path, capsys):
+    rubric = {"rubric": {"name": "R"}, "criteria": [{"id": "A", "name": "A criterion", "points": points}]}
+    assert main(_files(tmp_path, rubric)) == 1
+    assert "'points' is at most 1000000" in _one_error_line(capsys)
+
+
+def test_an_unknown_language_with_a_line_break_is_reported_on_one_line(tmp_path, capsys):
+    rubric = {"rubric": {"name": "R", "language": "x\ny"}, "criteria": [{"id": "A", "name": "A criterion"}]}
+    assert main(_files(tmp_path, rubric)) == 1
+    assert "'rubric.language' is en or es, found 'x\\ny'" in _one_error_line(capsys)
