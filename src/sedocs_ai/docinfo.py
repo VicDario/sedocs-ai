@@ -10,12 +10,27 @@ from docx.oxml.ns import qn
 CAPTION = re.compile(r"^(\S+) (\d+)\. ")
 
 
+class DocumentError(Exception):
+    """The file is missing or cannot be read as a Word document."""
+
+
+def open_docx(path: str | Path):
+    """Open a Word document; a missing file or one that is not a document is a DocumentError."""
+    target = Path(str(path))
+    if not target.is_file():
+        raise DocumentError(f"document not found: {target}")
+    try:
+        return docx.Document(str(target))
+    except Exception as exc:        # a corrupt package fails in several ways (zip, xml, missing parts)
+        raise DocumentError(f"{target} cannot be read as a Word document") from exc
+
+
 def _text(element) -> str:
     return "".join(t.text or "" for t in element.iter(qn("w:t")))
 
 
 def inspect_docx(path: str | Path) -> dict:
-    doc = docx.Document(str(path))
+    doc = open_docx(path)
     body = list(doc.element.body)
     # Bibliography blocks wrap their paragraphs in a content control: look inside them too.
     flat = []

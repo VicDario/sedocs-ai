@@ -22,7 +22,7 @@ from pathlib import Path
 from . import __version__
 from .context import render_context_diagram
 from .diagrams import ALL_TYPES, ENTRY_TYPES, find, render_entry
-from .docinfo import inspect_docx
+from .docinfo import DocumentError, inspect_docx
 from .doctor import check as doctor_check
 from .document import BuildError, build_document
 from .model import ModelError, has_errors, load_project, validate
@@ -253,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
                "inspect": _inspect, "doctor": _doctor, "review": _review, "text": _text}[args.command]
     try:
         return handler(args)
-    except (ModelError, DiagramError, BuildError, PreviewError, RenderError, ReviewError) as exc:
+    except (ModelError, DiagramError, BuildError, PreviewError, RenderError, ReviewError, DocumentError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

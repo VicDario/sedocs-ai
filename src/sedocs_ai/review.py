@@ -10,7 +10,7 @@ import yaml
 from docx.oxml.ns import qn
 
 from . import i18n
-from .docinfo import inspect_docx
+from .docinfo import DocumentError, inspect_docx, open_docx
 
 HEADING = re.compile(r"(Heading|Ttulo|Titre|berschrift)\s?(\d)")
 
@@ -24,12 +24,10 @@ def _open(path) -> docx.document.Document:
     target = Path(str(path))
     if target.suffix.lower() != ".docx":
         raise ReviewError(f"{target} is not a Word document: the file must end in .docx")
-    if not target.is_file():
-        raise ReviewError(f"document not found: {target}")
     try:
-        return docx.Document(str(target))
-    except Exception as exc:        # a corrupt package fails in several ways (zip, xml, missing parts)
-        raise ReviewError(f"{target} cannot be read as a Word document") from exc
+        return open_docx(target)
+    except DocumentError as exc:
+        raise ReviewError(str(exc)) from exc
 
 
 def _plain(paragraph) -> str:
