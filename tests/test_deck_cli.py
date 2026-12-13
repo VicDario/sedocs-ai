@@ -1,6 +1,7 @@
 """Reading a deck back from the command line: inspect, text and preview of a .pptx."""
 import shutil
 from datetime import date
+from pathlib import Path
 
 import pytest
 import yaml
@@ -104,3 +105,12 @@ def test_preview_renders_one_image_per_slide(tmp_path, capsys):
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == f"wrote {tmp_path / 'preview' / 'kickoff.pdf'}" and len(lines) == 5
     assert len(list((tmp_path / "preview").glob("kickoff-page-*.png"))) == 4
+
+
+@pytest.mark.skipif(not HAS_CONVERTER, reason="no SVG converter installed")
+def test_the_example_deck_builds_without_warnings_or_problems(tmp_path, capsys):
+    example = Path(__file__).resolve().parent.parent / "examples" / "harbor-clinic" / "deck.yaml"
+    assert main(["build", str(example), "-o", str(tmp_path / "deck.pptx")]) == 0
+    assert capsys.readouterr().out.strip() == f"wrote {tmp_path / 'deck.pptx'}: 12 slides, 3 figures, 2 tables"
+    info = inspect_deck(tmp_path / "deck.pptx")
+    assert info["problems"] == [] and info["dense"] == []

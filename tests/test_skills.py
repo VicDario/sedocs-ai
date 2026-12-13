@@ -18,8 +18,8 @@ def parts(path: Path) -> tuple[dict, str]:
 
 
 def test_the_expected_skills_exist():
-    assert [p.parent.name for p in SKILLS] == ["sedocs", "sedocs-behavior", "sedocs-document", "sedocs-planning", "sedocs-review", "sedocs-structure",
-                                              "sedocs-test-plan", "sedocs-use-cases"]
+    assert [p.parent.name for p in SKILLS] == ["sedocs", "sedocs-behavior", "sedocs-document", "sedocs-planning", "sedocs-review", "sedocs-slides",
+                                              "sedocs-structure", "sedocs-test-plan", "sedocs-use-cases"]
 
 
 @pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)

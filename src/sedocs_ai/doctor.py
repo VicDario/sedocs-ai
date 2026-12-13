@@ -8,7 +8,7 @@ PYTHON_MODULES = (("docx", "python-docx", "building Word documents"), ("yaml", "
                   ("pptx", "python-pptx", "building slide decks"))
 SVG_CONVERTERS = ("rsvg-convert", "inkscape", "magick")
 EXTERNAL = (
-    (("soffice", "libreoffice"), "LibreOffice", "PDF preview of documents (sedocs preview)"),
+    (("soffice", "libreoffice"), "LibreOffice", "PDF preview of documents and decks (sedocs preview)"),
     (("pdftoppm",), "poppler-utils", "page images in the preview"),
 )
 
