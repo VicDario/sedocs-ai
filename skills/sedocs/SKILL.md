@@ -4,7 +4,7 @@ description: "Trigger: software engineering document, requirements spec, SRS, us
 license: Apache-2.0
 metadata:
   author: "VicDario"
-  version: "0.5.0"
+  version: "0.6.0"
 ---
 
 ## Activation Contract
@@ -34,7 +34,8 @@ For a single artefact go straight to the matching skill in Decision Gates.
 | Word document, cover, tables, citations, company template | Load skill `sedocs-document` |
 | Check a document against a rubric or checklist | Load skill `sedocs-review` |
 | Project plan, schedule, Gantt chart, work breakdown structure, responsibility matrix | Load skill `sedocs-planning` |
-| Artefact with no skill yet (slide deck, budget, risk register) | Say it is not covered in this version; offer a hand-written table or figure block |
+| Slide deck or presentation of the project | Load skill `sedocs-slides` |
+| Artefact with no skill yet (budget, risk register) | Say it is not covered in this version; offer a hand-written table or figure block |
 
 ## Execution Steps
 

@@ -27,7 +27,7 @@ Without installing, any command can be run as `uvx --from git+https://github.com
 | Tool | Needed for | Debian or Ubuntu | macOS (Homebrew) |
 |------|-----------|------------------|------------------|
 | librsvg (`rsvg-convert`) | PNG diagrams and diagrams inside documents | `apt install librsvg2-bin` | `brew install librsvg` |
-| LibreOffice (`soffice`) | `sedocs preview` | `apt install libreoffice-writer` | `brew install --cask libreoffice` |
+| LibreOffice (`soffice`) | `sedocs preview` | `apt install libreoffice-writer`, and `libreoffice-impress` for decks | `brew install --cask libreoffice` |
 | poppler (`pdftoppm`) | page images in the preview | `apt install poppler-utils` | `brew install poppler` |
 
 Inkscape or ImageMagick can replace librsvg. Ask the user before installing system packages.

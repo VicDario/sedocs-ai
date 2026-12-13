@@ -2,6 +2,8 @@
 
 `sedocs build document.yaml [-o file.docx]` builds a Word document. Paths in the spec are relative to the spec file. Without `-o` the result goes to `out/<spec name>.docx`.
 
+A spec with `slides` instead of `sections` is a deck spec and builds a PowerPoint file; it is described in skill `sedocs-slides`.
+
 ```yaml
 document:
   title: Use Case Specification          # required
@@ -96,6 +98,7 @@ figures: {max_width_in: 6.3, max_height_in: 7.5}
 citations: {word_fields: true}
 cover: {enabled: auto, logo: null}   # auto: built-in cover unless a template is used
 toc: false
+slides: {size: "16:9", font_size: 20, min_font_size: 14, table_font_size: 16, min_table_font_size: 10}   # read by decks only
 ```
 
 ## Templates of an organisation

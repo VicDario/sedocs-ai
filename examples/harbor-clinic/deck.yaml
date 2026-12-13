@@ -1,0 +1,69 @@
+# Example deck spec: the kickoff presentation of the project, built from project.yaml.
+deck:
+  title: Project Kickoff
+  subtitle: What we build, when, and who does what
+  responsible:
+    - name: Alex Poe
+      role: Project manager
+    - name: Jane Doe
+      role: Business analyst
+  date: 2027-01-04
+
+model: project.yaml
+
+slides:
+  - title: Why this project
+    text: Today every appointment of the clinic is booked by phone and written in a paper diary.
+    bullets:
+      - The reception spends most of the day on the phone
+      - Two people can book the same slot:
+          - The diary is in one place
+          - Changes are not seen by the veterinarians
+      - Clients get no confirmation of their visit
+    notes: >-
+      Start with a busy Monday at the reception. Ask the room how many calls they take before ten.
+
+  - title: What the first release delivers
+    text: Two modules. Billing and the connection with the laboratory are left for a later release.
+    numbered:
+      - "**Scheduling**: book, move and cancel appointments, with a confirmation by email"
+      - "**Clinical records**: the visit and the history of each pet"
+
+  - section: Scope
+
+  - title: Who uses the system
+    bullets:
+      - The reception and the veterinarians work in it every day
+      - The pet owner only receives messages
+      - Email goes out through an external service
+    figure:
+      diagram: {type: context}
+
+  - title: Scheduling
+    figure:
+      diagram: {type: usecase, module: M1}
+      caption: Use cases of the Scheduling module
+    notes: The receptionist does the booking. A new client is registered on the way, without leaving the screen.
+
+  - title: Functional requirements
+    requirements_table: {kind: functional}
+    notes: Do not read the table. Point at FR-04, the one the clinic asked for last.
+
+  - section: Plan
+
+  - title: Schedule
+    figure:
+      diagram: {type: gantt}
+      caption: Twelve weeks, with the go-live at the end of March
+    notes: The two diamonds are the dates the clinic can count on.
+
+  - title: Who does what
+    responsibility_matrix:
+
+  - title: What we need from the clinic
+    bullets:
+      - Two interviews with the reception staff this week
+      - One person who answers questions about the diary within a day
+      - A room and two hours for the training before the go-live
+
+  - section: Questions
