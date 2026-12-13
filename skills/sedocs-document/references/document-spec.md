@@ -47,8 +47,10 @@ A block is plain text (a paragraph) or a mapping with one key.
 | `test_case_card` | Id of a test case, or `{id, title, source}`; one table with its fields and numbered steps |
 | `test_case_cards` | Nothing, the id of a use case, or `{use_case, module, level, priority, source}`; one card per test case |
 | `test_coverage_table` | Title text, or `{title, source, scope}`; each requirement (or each use case with `scope: use_cases`) against the test cases that cover it |
+| `schedule_table` | Title text, or `{title, source}`; one row per task of `plan`: breakdown code, task, start, end, working days and the tasks it depends on |
+| `responsibility_matrix` | Title text, or `{title, source}`; one row per task and one column per team member that has an `id`, with the letters R, A, C and I, and a line that explains them |
 
-`diagram` is the id of an entry under `diagrams` in the model, or inline: `{type: usecase, module: M1, use_cases: [...], title: ..., positions: {...}, show_ids: true, neighbors: false}` or `{type: context, title: ...}`. An activity, state, sequence, class or er diagram is normally named by its id; written inline it takes `type` and the same content as its entry in the model.
+`diagram` is the id of an entry under `diagrams` in the model, or inline: `{type: usecase, module: M1, use_cases: [...], title: ..., positions: {...}, show_ids: true, neighbors: false}` or `{type: context, title: ...}`. An activity, state, sequence, class or er diagram is normally named by its id; written inline it takes `type` and the same content as its entry in the model. The plan of the model is drawn with `{type: gantt}` (Gantt chart) and `{type: wbs}` (work breakdown structure); both take only `title`.
 
 An option a block does not know is an error, never ignored. The build also stops when the model has errors.
 

@@ -421,6 +421,14 @@ class _Plan:
                        "tasks": rows, "team": members}
 
 
+def task_count(project: Project) -> int:
+    """How many tasks the plan holds at every depth; counted from the model as written, so also when it has errors."""
+    def count(items) -> int:
+        tasks = [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+        return len(tasks) + sum(count(item.get("tasks")) for item in tasks)
+    return count(project.plan.get("tasks")) if isinstance(project.plan, dict) else 0
+
+
 def check(project: Project) -> list[Issue]:
     """Errors and warnings of the plan; nothing when the model has no plan."""
     if project.plan is None:

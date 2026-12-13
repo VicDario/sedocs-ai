@@ -66,6 +66,7 @@ sedocs build examples/harbor-clinic/document.yaml
 | `sedocs render context MODEL -o FILE` | Context diagram with the data flows of each actor; `--title` names the system, and the options of the other diagrams are refused |
 | `sedocs render activity MODEL --diagram-id ID -o FILE` | Activity diagram, with swimlanes when the entry has lanes; the same form draws `state` and `sequence` |
 | `sedocs render class MODEL --diagram-id ID -o FILE` | Class diagram; the same form draws `er`, the entity-relationship diagram in crow's foot notation |
+| `sedocs render gantt MODEL -o FILE` | Gantt chart of the plan of the model: tasks, summary tasks, milestones and dependencies; the same form draws `wbs`, the work breakdown structure; `--title` |
 | `sedocs build SPEC [-o FILE.docx]` | Builds the Word document |
 | `sedocs inspect FILE.docx` | Outline, captions and loose ends of a document |
 | `sedocs text FILE.docx [-o FILE]` | The content of a document as plain text, in reading order |
