@@ -6,6 +6,7 @@ organisation, set the output language, the caption position, the table look and 
 from __future__ import annotations
 
 import copy
+import math
 from pathlib import Path
 
 import yaml
@@ -87,8 +88,9 @@ def load_profile(ref, base_dir: Path) -> dict:
         raise ProfileError("slides.size must be '16:9' or '4:3'")
     for small, large in (("min_font_size", "font_size"), ("min_table_font_size", "table_font_size")):
         for key in (small, large):
-            if isinstance(slides[key], bool) or not isinstance(slides[key], (int, float)) or slides[key] <= 0:
-                raise ProfileError(f"slides.{key} must be a size in points, found: {slides[key]!r}")
+            size = slides[key]
+            if isinstance(size, bool) or not isinstance(size, (int, float)) or not math.isfinite(size) or size < 6:
+                raise ProfileError(f"slides.{key} must be a size in points, 6 or more, found: {size!r}")
         if slides[small] > slides[large]:
             raise ProfileError(f"slides.{small} cannot be larger than slides.{large}")
     if profile["cover"]["enabled"] == "auto":

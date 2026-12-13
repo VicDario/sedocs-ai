@@ -6,6 +6,7 @@ from pathlib import Path
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
 from pptx.oxml.ns import qn
+from pptx.shapes.graphfrm import GraphicFrame
 from pptx.shapes.placeholder import PlaceholderPicture
 
 from .docinfo import DocumentError
@@ -44,12 +45,20 @@ def _is_footer(shape) -> bool:
     return _placeholder_type(shape) in FOOTERS
 
 
+def _kind(shape):
+    """The type of a shape, or None for one the library cannot tell (it is then read as a plain shape)."""
+    try:
+        return shape.shape_type
+    except NotImplementedError:
+        return None
+
+
 def _is_group(shape) -> bool:
-    return shape.shape_type == MSO_SHAPE_TYPE.GROUP
+    return _kind(shape) == MSO_SHAPE_TYPE.GROUP
 
 
 def _is_picture(shape) -> bool:
-    return isinstance(shape, PlaceholderPicture) or shape.shape_type == MSO_SHAPE_TYPE.PICTURE
+    return isinstance(shape, PlaceholderPicture) or _kind(shape) == MSO_SHAPE_TYPE.PICTURE
 
 
 def _is_table(shape) -> bool:
@@ -103,8 +112,13 @@ def _rows(table) -> list[list[str]]:
     return [[_cell_text(cell) for cell in row.cells] for row in table.rows]
 
 
+def _line(paragraph) -> str:
+    """The text of a paragraph on one line: a line break inside it reads as a space."""
+    return " ".join(paragraph.text.replace("\v", " ").split())
+
+
 def _paragraph_texts(shape) -> list[str]:
-    return [p.text for p in shape.text_frame.paragraphs] if shape.has_text_frame else []
+    return [_line(p) for p in shape.text_frame.paragraphs] if shape.has_text_frame else []
 
 
 def _words(slide, tables: bool = True) -> int:
@@ -120,7 +134,7 @@ def _words(slide, tables: bool = True) -> int:
 def _notes(slide) -> list[str]:
     if not slide.has_notes_slide or slide.notes_slide.notes_text_frame is None:
         return []
-    return [p.text.strip() for p in slide.notes_slide.notes_text_frame.paragraphs if p.text.strip()]
+    return [_line(p) for p in slide.notes_slide.notes_text_frame.paragraphs if p.text.strip()]
 
 
 # ------------------------------------------------------------------------------------------------------ problems
@@ -151,7 +165,7 @@ def _smallest_size(slide):
 def _is_empty_placeholder(shape) -> bool:
     if not shape.is_placeholder or _is_title(shape) or _is_footer(shape):
         return False
-    if _is_table(shape) or _is_picture(shape):
+    if _is_table(shape) or _is_picture(shape) or isinstance(shape, GraphicFrame):      # a chart or a diagram fills it too
         return False
     return not (shape.has_text_frame and shape.text_frame.text.strip())
 
@@ -213,11 +227,15 @@ def inspect_deck(path: str | Path) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------------- text
-def _is_item(paragraph) -> bool:
+def _is_item(paragraph, listed: bool = False) -> bool:
+    """Whether a paragraph is a list item. `listed` says its shape is a content placeholder, where a paragraph
+    takes its bullet from the layout unless the bullet is removed."""
     properties = paragraph._p.pPr
-    marked = properties is not None and (properties.find(qn("a:buChar")) is not None
-                                         or properties.find(qn("a:buAutoNum")) is not None)
-    return paragraph.level > 0 or marked
+    marks = {tag for tag in ("a:buChar", "a:buAutoNum", "a:buNone")
+             if properties is not None and properties.find(qn(tag)) is not None}
+    if "a:buNone" in marks:
+        return False
+    return bool(marks) or paragraph.level > 0 or listed
 
 
 def _slide_lines(slide) -> list[str]:
@@ -228,14 +246,15 @@ def _slide_lines(slide) -> list[str]:
             lines.extend(" | ".join(row) for row in _rows(shape.table))
             after_table = True
             continue
+        listed = _placeholder_type(shape) in (PP_PLACEHOLDER.BODY, PP_PLACEHOLDER.OBJECT)
         for paragraph in (shape.text_frame.paragraphs if shape.has_text_frame else []):
-            text = paragraph.text.strip()
+            text = _line(paragraph)
             if not text:
                 continue
             if after_table:
                 lines.append("")
                 after_table = False
-            lines.append("  " * paragraph.level + "- " + text if _is_item(paragraph) else text)
+            lines.append("  " * paragraph.level + "- " + text if _is_item(paragraph, listed) else text)
     return lines
 
 

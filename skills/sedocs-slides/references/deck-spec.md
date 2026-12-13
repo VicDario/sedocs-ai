@@ -100,7 +100,7 @@ slides:
   min_table_font_size: 10
 ```
 
-`accent` colours the titles, the text, the divider slides and the header of the tables; `muted` the subtitle, the captions and the footer. Content slides carry the deck title and the slide number at the bottom.
+Sizes are in points, 6 or more, and a smallest size cannot be larger than its size. `accent` colours the titles, the text, the divider slides and the header of the tables; `muted` the subtitle, the captions and the footer. Content slides carry the deck title and the slide number at the bottom.
 
 ## Reading a deck
 

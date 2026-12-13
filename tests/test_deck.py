@@ -261,3 +261,55 @@ def test_build_still_writes_a_document_for_a_spec_with_sections(tmp_path, capsys
     path.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
     assert main(["build", str(path)]) == 0
     assert capsys.readouterr().out.strip() == f"wrote {tmp_path / 'out' / 'report.docx'}: 0 tables, 0 figures, 0 sources cited"
+
+
+# ---------------------------------------------------------------- odd input found in review
+@pytest.mark.parametrize("sizes, message", [
+    ({"font_size": float("inf")}, "slides.font_size must be a size in points, 6 or more"),
+    ({"font_size": float("nan")}, "slides.font_size must be a size in points, 6 or more"),
+    ({"min_font_size": 2}, "slides.min_font_size must be a size in points, 6 or more"),
+    ({"table_font_size": float("inf")}, "slides.table_font_size must be a size in points, 6 or more"),
+    ({"min_table_font_size": 0}, "slides.min_table_font_size must be a size in points, 6 or more"),
+])
+def test_a_font_size_that_is_not_a_usable_size_stops_the_build(sizes, message, tmp_path):
+    assert message in error(tmp_path, profile={"slides": sizes})
+
+
+def test_a_top_level_key_that_is_not_text_is_named(tmp_path):
+    assert "unknown top-level key(s) 1" in error(tmp_path, **{"1": 2}).replace("'", "")
+    path = tmp_path / "numbered.yaml"
+    path.write_text("deck: {title: T, responsible: A, date: 2027-01-04}\nslides: [{title: A, bullets: [x]}]\n1: 2\n", encoding="utf-8")
+    with pytest.raises(BuildError) as raised:
+        build_deck(path, tmp_path / "out.pptx")
+    assert "unknown top-level key(s) 1" in str(raised.value)
+
+
+def test_a_truth_value_is_not_a_title(tmp_path):
+    assert "slide 2: a slide needs 'title', or 'section' for a divider" in error(tmp_path, slides=[{"title": True, "bullets": ["a"]}])
+
+
+def test_a_spec_that_cannot_be_read_stops_the_build(tmp_path):
+    (tmp_path / "folder.yaml").mkdir()
+    (tmp_path / "binary.yaml").write_bytes(b"\x89PNG\xff\xfe slides")
+    for name in ("folder.yaml", "binary.yaml"):
+        with pytest.raises(BuildError) as raised:
+            build_deck(tmp_path / name, tmp_path / "out.pptx")
+        assert f"cannot read {tmp_path / name}" in str(raised.value)
+
+
+def test_the_cover_of_a_deck_without_project_or_organization_shows_neither(tmp_path):
+    _, prs = build(tmp_path)
+    assert texts(prs.slides[0]) == ["Project Kickoff", "What we build and when", "Jane Doe (Business analyst)", "John Roe",
+                                    "January 4, 2027"]
+
+
+def test_a_word_longer_than_the_line_counts_for_the_lines_it_takes(tmp_path):
+    report, _ = build(tmp_path, slides=[{"title": "Links", "bullets": ["w" * 300 for _ in range(10)]}])
+    assert len(report.warnings) == 1 and "the text does not fit" in report.warnings[0]
+
+
+def test_the_footer_and_the_slide_number_are_footer_placeholders(tmp_path):
+    from pptx.enum.shapes import PP_PLACEHOLDER
+    _, prs = build(tmp_path)
+    kinds = {shape.name: shape.placeholder_format.type for shape in prs.slides[1].placeholders}
+    assert kinds["Footer"] == PP_PLACEHOLDER.FOOTER and kinds["Slide number"] == PP_PLACEHOLDER.SLIDE_NUMBER

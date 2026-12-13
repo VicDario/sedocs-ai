@@ -344,3 +344,53 @@ def test_deck_text_table_cells_lose_their_line_breaks(tmp_path):
     table.cell(1, 0).text = "two\nlines"
     table.cell(1, 1).text = "x\vy"
     assert deck_text(save(deck, tmp_path)) == "## Slide 1: Grid\nA | B\ntwo lines | x y\n"
+
+
+# ---------------------------------------------------------------- decks made in PowerPoint, found in review
+def test_a_placeholder_that_holds_a_chart_is_not_empty(tmp_path):
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    deck = new_deck()
+    slide = add(deck, TITLE_CONTENT, "Visits")
+    data = CategoryChartData()
+    data.categories = ["Jan", "Feb"]
+    data.add_series("Visits", (10, 12))
+    body = slide.placeholders[1]
+    chart = slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, body.left, body.top, body.width, body.height, data)
+    mark = chart._element.makeelement(qn("p:ph"), {"idx": "1"})       # as PowerPoint stores a chart put in the placeholder
+    chart._element.xpath("./p:nvGraphicFramePr/p:nvPr")[0].append(mark)
+    body._element.getparent().remove(body._element)
+    info = inspect_deck(save(deck, tmp_path))
+    assert Presentation(str(tmp_path / "deck.pptx")).slides[0].shapes[1].is_placeholder
+    assert info["problems"] == []
+
+
+def test_a_shape_of_a_kind_that_cannot_be_told_is_read_without_failing(tmp_path):
+    deck = new_deck()
+    slide = add(deck, TITLE_ONLY, "Odd")
+    box = textbox(slide, "Still read")
+    box._element.nvSpPr.cNvSpPr.attrib.pop("txBox")
+    box._element.spPr.remove(box._element.spPr.find(qn("a:prstGeom")))
+    target = save(deck, tmp_path)
+    assert inspect_deck(target)["slides"][0]["words"] == 3
+    assert deck_text(target) == "## Slide 1: Odd\nStill read\n"
+
+
+def test_a_line_break_inside_a_paragraph_is_read_as_a_space(tmp_path):
+    deck = new_deck()
+    slide = add(deck, TITLE_ONLY, "Breaks")
+    paragraph = textbox(slide, "placeholder").text_frame.paragraphs[0]
+    paragraph.text = "first line\vsecond line"
+    slide.notes_slide.notes_text_frame.text = "say this\vthen that"
+    assert deck_text(save(deck, tmp_path)) == "## Slide 1: Breaks\nfirst line second line\n\nNotes: say this then that\n"
+
+
+def test_text_in_a_content_placeholder_is_a_list_item_unless_its_bullet_is_removed(tmp_path):
+    deck = new_deck()
+    slide = add(deck, TITLE_CONTENT, "Points")
+    frame = slide.placeholders[1].text_frame
+    frame.text = "inherits its bullet"
+    plain = frame.add_paragraph()
+    plain.text = "no bullet"
+    plain._p.get_or_add_pPr().append(plain._p.makeelement(qn("a:buNone"), {}))
+    assert deck_text(save(deck, tmp_path)) == "## Slide 1: Points\n- inherits its bullet\nno bullet\n"
