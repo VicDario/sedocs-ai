@@ -67,7 +67,7 @@ sedocs build examples/harbor-clinic/document.yaml
 | `sedocs render activity MODEL --diagram-id ID -o FILE` | Activity diagram, with swimlanes when the entry has lanes; the same form draws `state` and `sequence` |
 | `sedocs render class MODEL --diagram-id ID -o FILE` | Class diagram; the same form draws `er`, the entity-relationship diagram in crow's foot notation |
 | `sedocs render gantt MODEL -o FILE` | Gantt chart of the plan of the model: tasks, summary tasks, milestones and dependencies; the same form draws `wbs`, the work breakdown structure; `--title` |
-| `sedocs build SPEC [-o FILE.docx]` | Builds the Word document |
+| `sedocs build SPEC [-o FILE]` | Builds the Word document, or the PowerPoint deck when the spec has `slides` instead of `sections` |
 | `sedocs inspect FILE.docx` | Outline, captions and loose ends of a document |
 | `sedocs text FILE.docx [-o FILE]` | The content of a document as plain text, in reading order |
 | `sedocs review FILE.docx --rubric RUBRIC.yaml` | Reviews a document against a rubric or checklist: automatic checks, judgments with evidence from `--judgments`, a Markdown report with the score and what is missing |

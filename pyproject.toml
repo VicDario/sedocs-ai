@@ -11,9 +11,10 @@ license = "Apache-2.0"
 requires-python = ">=3.10"
 dependencies = [
     "python-docx>=1.1",
+    "python-pptx>=1.0",
     "PyYAML>=6.0",
 ]
-keywords = ["software-engineering", "uml", "use-cases", "requirements", "docx", "agent-skills"]
+keywords = ["software-engineering", "uml", "use-cases", "requirements", "docx", "pptx", "agent-skills"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Topic :: Software Development :: Documentation",

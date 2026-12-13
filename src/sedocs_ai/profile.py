@@ -27,6 +27,8 @@ DEFAULT: dict = {
     "citations": {"word_fields": True},
     "cover": {"enabled": "auto", "logo": None},   # auto: built-in cover unless a template is used
     "toc": False,
+    # A deck reads language, fonts.body, colors and this section; a document ignores it.
+    "slides": {"size": "16:9", "font_size": 20, "min_font_size": 14, "table_font_size": 12, "min_table_font_size": 10},
 }
 
 
@@ -80,6 +82,15 @@ def load_profile(ref, base_dir: Path) -> dict:
         raise ProfileError("paragraph.align must be 'justify' or 'left'")
     if profile["page"]["size"] not in ("letter", "a4"):
         raise ProfileError("page.size must be 'letter' or 'a4'")
+    slides = profile["slides"]
+    if slides["size"] not in ("16:9", "4:3"):
+        raise ProfileError("slides.size must be '16:9' or '4:3'")
+    for small, large in (("min_font_size", "font_size"), ("min_table_font_size", "table_font_size")):
+        for key in (small, large):
+            if isinstance(slides[key], bool) or not isinstance(slides[key], (int, float)) or slides[key] <= 0:
+                raise ProfileError(f"slides.{key} must be a size in points, found: {slides[key]!r}")
+        if slides[small] > slides[large]:
+            raise ProfileError(f"slides.{small} cannot be larger than slides.{large}")
     if profile["cover"]["enabled"] == "auto":
         profile["cover"]["enabled"] = profile["template"] is None
     return profile

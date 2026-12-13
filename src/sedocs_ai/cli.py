@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import __version__
 from .context import render_context_diagram
+from .deck import build_deck, spec_kind
 from .diagrams import ENTRY_TYPES, PLAN_NOUNS, PLAN_TYPES, RENDER_TYPES, find, render_entry, render_plan
 from .docinfo import DocumentError, inspect_docx
 from .doctor import check as doctor_check
@@ -61,9 +62,9 @@ def _parser() -> argparse.ArgumentParser:
     render.add_argument("--no-neighbors", action="store_true", help="use case diagrams: leave out related use cases of other modules")
     render.add_argument("--width", type=int, default=2400, help="pixel width of the PNG (default 2400)")
 
-    build = commands.add_parser("build", help="build a Word document from a document spec")
+    build = commands.add_parser("build", help="build a Word document from a document spec, or a PowerPoint deck from a deck spec")
     build.add_argument("spec")
-    build.add_argument("-o", "--output", help="output .docx (default: out/<spec name>.docx next to the spec)")
+    build.add_argument("-o", "--output", help="output .docx, or .pptx for a deck (default: out/<spec name> next to the spec)")
 
     prev = commands.add_parser("preview", help="render a .docx to PDF and page images")
     prev.add_argument("document")
@@ -199,6 +200,12 @@ def _render(args) -> int:
 
 
 def _build(args) -> int:
+    if spec_kind(args.spec) == "deck":
+        deck = build_deck(args.spec, args.output)
+        for warning in deck.warnings:
+            print("WARNING " + warning)
+        print(f"wrote {deck.output}: {deck.slides} slides, {deck.figures} figures, {deck.tables} tables")
+        return 0
     report = build_document(args.spec, args.output)
     for warning in report.warnings:
         print("WARNING " + warning)
