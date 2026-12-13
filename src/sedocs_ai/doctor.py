@@ -4,7 +4,8 @@ from __future__ import annotations
 import importlib
 import shutil
 
-PYTHON_MODULES = (("docx", "python-docx", "building Word documents"), ("yaml", "PyYAML", "reading models and specs"))
+PYTHON_MODULES = (("docx", "python-docx", "building Word documents"), ("yaml", "PyYAML", "reading models and specs"),
+                  ("pptx", "python-pptx", "building slide decks"))
 SVG_CONVERTERS = ("rsvg-convert", "inkscape", "magick")
 EXTERNAL = (
     (("soffice", "libreoffice"), "LibreOffice", "PDF preview of documents (sedocs preview)"),

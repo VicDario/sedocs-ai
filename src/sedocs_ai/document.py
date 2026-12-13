@@ -119,6 +119,9 @@ def _set_style_font(style, name: str, size: float | None = None, bold: bool | No
 
 
 class _Builder:
+    KIND = "document"                                       # the key of the spec that holds the cover data
+    REQUIRED = ("title", "project", "responsible", "date")  # cover data that must be present
+
     def __init__(self, spec: dict, base_dir: Path, output: Path):
         self.spec, self.base_dir, self.output = spec, base_dir, output
         try:
@@ -131,9 +134,9 @@ class _Builder:
             if errors:
                 raise BuildError(f"the project model has {len(errors)} error(s); run 'sedocs check' on it. "
                                  f"First: {errors[0].message}")
-        meta = spec.get("document") or {}
+        meta = spec.get(self.KIND) or {}
         if not isinstance(meta, dict):
-            raise BuildError("'document' must be a mapping with the cover data")
+            raise BuildError(f"'{self.KIND}' must be a mapping with the cover data")
         try:
             self.lang = i18n.language(meta.get("language") or self.profile["language"]
                                       or (self.project.language if self.project else "en"))
@@ -166,10 +169,10 @@ class _Builder:
                 name, role = str(person).strip(), ""
             if name:
                 people.append((name, role))
-        missing = [key for key, value in (("title", meta.get("title")), ("project", project),
-                                          ("responsible", people), ("date", meta.get("date"))) if not value]
+        given = {"title": meta.get("title"), "project": project, "responsible": people, "date": meta.get("date")}
+        missing = [key for key in self.REQUIRED if not given[key]]
         if missing:
-            raise BuildError("the document needs " + ", ".join(f"document.{m}" for m in missing)
+            raise BuildError(f"the {self.KIND} needs " + ", ".join(f"{self.KIND}.{m}" for m in missing)
                              + " (responsible is a list of people with 'name' and an optional 'role')")
         date = meta["date"]
         year = date.year if isinstance(date, (_dt.date, _dt.datetime)) else (re.findall(r"\d{4}", str(date)) or [""])[0]
