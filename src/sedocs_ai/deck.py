@@ -106,9 +106,11 @@ def _line_count(text: str, size: float, width_pt: float, bold: bool = False) -> 
     for word in _plain(text).split():
         width = drawn_width(word, size) * wider
         if current and current + space + width > width_pt:
-            lines, current = lines + 1, width
-        else:
-            current += (space if current else 0.0) + width
+            lines, current = lines + 1, 0.0
+        current += (space if current else 0.0) + width
+        if current > width_pt > 0:              # a word longer than the line is broken where the line ends
+            more = math.ceil(current / width_pt) - 1
+            lines, current = lines + more, current - more * width_pt
     return lines
 
 
@@ -255,7 +257,7 @@ class _Deck:
         if not isinstance(entry, dict):
             raise self._fail(f"a slide is a mapping, found {entry!r}")
         heading = entry.get("section") if "section" in entry else entry.get("title")
-        if not heading or not isinstance(heading, (str, int, float)):
+        if not heading or not _is_text(heading):
             raise self._fail("a slide needs 'title', or 'section' for a divider")
         self.where += f" '{heading}'"
         notes = entry.get("notes") or []
@@ -636,15 +638,17 @@ def load_deck_spec(path: str | Path) -> tuple[dict, Path]:
         spec = yaml.safe_load(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise BuildError(f"deck spec not found: {path}") from exc
+    except (OSError, UnicodeDecodeError) as exc:
+        raise BuildError(f"cannot read {path}: {getattr(exc, 'strerror', None) or 'it is not a text file'}") from exc
     except yaml.YAMLError as exc:
         raise BuildError(f"{path} is not valid YAML: {exc}") from exc
     if not isinstance(spec, dict):
         raise BuildError(f"{path} must contain a YAML mapping")
     if "sections" in spec and "slides" in spec:
         raise BuildError(f"{path} has both 'sections' and 'slides': a spec is a document or a deck")
-    unknown = set(spec) - {"deck", "profile", "model", "slides"}
+    unknown = sorted(str(key) for key in set(spec) - {"deck", "profile", "model", "slides"})
     if unknown:
-        raise BuildError(f"{path}: unknown top-level key(s) {', '.join(sorted(unknown))}")
+        raise BuildError(f"{path}: unknown top-level key(s) {', '.join(unknown)}")
     return spec, path.resolve().parent
 
 
