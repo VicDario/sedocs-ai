@@ -72,6 +72,7 @@ class Project:
         self.use_cases = [self._use_case(u) for u in self._mappings("use_cases", data.get("use_cases"))]
         self.test_cases = [self._test_case(c) for c in self._mappings("test_cases", data.get("test_cases"))]
         self.team = [dict(m) for m in self._mappings("team", data.get("team"))]
+        self.plan: dict | None = self._plan(data.get("plan"))      # the mapping as written; planning.py reads it
         context = data.get("context") or {}
         self.context_flows = [dict(f) for f in self._mappings("context.flows", context.get("flows") if isinstance(context, dict) else None)]
         self.diagrams = [dict(d) for d in self._mappings("diagrams", data.get("diagrams"))]
@@ -84,6 +85,12 @@ class Project:
             if not isinstance(item, dict):
                 raise ModelError(f"every entry of '{where}' must be a mapping, found: {item!r}")
         return items
+
+    @staticmethod
+    def _plan(value) -> dict | None:
+        if value is not None and not isinstance(value, dict):
+            raise ModelError("'plan' must be a mapping with 'tasks' (and optionally 'start', 'working_days', 'holidays')")
+        return value
 
     @staticmethod
     def _actor(raw: dict) -> dict:
@@ -363,6 +370,8 @@ def validate(project: Project) -> list[Issue]:
 
     from .diagrams import check_diagrams    # imported here: that module imports this one
     issues += check_diagrams(project)
+    from .planning import check as check_plan    # same reason
+    issues += check_plan(project)
 
     # Gaps: nothing is broken, but the model is probably incomplete.
     covered = {req for uc in project.use_cases for req in uc["requirements"]}

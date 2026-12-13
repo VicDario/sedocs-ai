@@ -81,15 +81,30 @@ diagrams:                               # optional: saved diagram settings and d
     entities: [...]
     relationships: [...]
 
-team:                                   # optional
-  - {name: Jane Doe, role: Business analyst}
+team:                                   # optional; `id` is optional too and only needed to name the member in the plan
+  - {id: analyst, name: Jane Doe, role: Business analyst}
+  - {id: manager, name: John Roe, role: Project manager}
+
+plan:                                   # optional; tasks with dates, dependencies and responsibilities
+  start: 2027-01-04                     # where a task with no start and no dependency begins
+  working_days: [mon, tue, wed, thu, fri]    # the default
+  holidays: [2027-01-06]                # days that are not worked
+  tasks:
+    - id: T1                            # unique among all tasks at every depth
+      name: Inception
+      tasks:                            # subtasks: T1 is a summary task, its dates come from them
+        - {id: T1.1, name: Interviews, duration: 5, responsible: analyst, accountable: manager, informed: manager}
+        - {id: T1.2, name: Requirements baseline, duration: 3, depends_on: T1.1, responsible: [analyst], accountable: manager}
+    - {id: M1, name: Baseline approved, milestone: true, depends_on: T1}
 ```
+
+A task has `id`, `name`, optional `tasks`, and for a leaf task `start` or `end` (YYYY-MM-DD), `duration` (whole working days, at least 1) or `milestone: true`, `depends_on` (one id or a list; finish-to-start), and `responsible`, `consulted`, `informed` (team ids) and `accountable` (exactly one team id). A task starts on the first working day after its dependencies, a milestone on the day they end; a dependency on a summary task waits for its end and one written on a summary task applies to every task under it. `sedocs_ai.planning.schedule(project)` computes the dates.
 
 Identifiers are free text: keep the convention the project already uses (FR-01, RF-01, REQ-12). Quote any value that contains a comma or a colon when using the `{...}` form.
 
 ## Validation codes
 
-Errors (exit code 1): `missing-field`, `duplicate-id`, `invalid-value`, `unknown-key`, `unknown-actor`, `unknown-requirement`, `unknown-module`, `unknown-use-case`, `unknown-diagram-type`, `self-reference`, `include-cycle`, `generalization-cycle`, `test-no-steps`, `test-no-expected`.
+Errors (exit code 1): `missing-field`, `duplicate-id`, `invalid-value`, `unknown-key`, `unknown-actor`, `unknown-requirement`, `unknown-module`, `unknown-use-case`, `unknown-diagram-type`, `self-reference`, `include-cycle`, `generalization-cycle`, `test-no-steps`, `test-no-expected`. A plan adds `unknown-task`, `dependency-cycle`, `task-no-start`, `task-no-end` and `unknown-team-member`; `missing-field`, `duplicate-id` (also for the `id` of `team`), `invalid-value`, `unknown-key` and `self-reference` apply to its tasks too.
 
 Each entry of `diagrams` of type `activity`, `state`, `sequence`, `class` or `er` is checked too. Its messages start with `diagram '<id>':` and its own codes start with the type, for example `activity-...`. The id of such an entry must be unique among the diagrams.
 
@@ -104,3 +119,7 @@ Warnings (the model is probably incomplete):
 | `untraced-test-case` | A test case names no use case and no requirement | Add `use_case` or `requirements` |
 | `untested-requirement` | No test case covers a requirement (only when the model has test cases) | Add a test case, or list the requirement in one |
 | `untested-use-case` | No test case names a use case (only when the model has test cases) | Add a test case for it |
+| `starts-before-dependency` | A task with a written `start` begins on or before the end of a task it depends on | Move the start or remove the dependency |
+| `non-working-date` | A written `start` or `end` falls on a day that is not worked | Pick a working day, or change `working_days` or `holidays` |
+| `task-no-responsible` | A leaf task that is not a milestone has no `responsible` (only when some task names a team member) | Add `responsible` |
+| `task-no-accountable` | A leaf task that is not a milestone has no `accountable` (only when some task names a team member) | Add `accountable` |
