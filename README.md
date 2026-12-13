@@ -63,7 +63,7 @@ sedocs build examples/harbor-clinic/document.yaml
 | `sedocs init [DIR] [--lang en\|es]` | Writes a starter project model and document spec |
 | `sedocs check MODEL [--strict]` | Reports broken references as errors and coverage gaps as warnings |
 | `sedocs render usecase MODEL -o FILE` | Use case diagram, laid out automatically; `--module`, `--use-cases`, `--diagram-id`, `--show-ids` |
-| `sedocs render context MODEL -o FILE` | Context diagram with the data flows of each actor |
+| `sedocs render context MODEL -o FILE` | Context diagram with the data flows of each actor; `--title` names the system, and the options of the other diagrams are refused |
 | `sedocs render activity MODEL --diagram-id ID -o FILE` | Activity diagram, with swimlanes when the entry has lanes; the same form draws `state` and `sequence` |
 | `sedocs render class MODEL --diagram-id ID -o FILE` | Class diagram; the same form draws `er`, the entity-relationship diagram in crow's foot notation |
 | `sedocs build SPEC [-o FILE.docx]` | Builds the Word document |

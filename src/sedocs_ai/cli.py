@@ -53,7 +53,7 @@ def _parser() -> argparse.ArgumentParser:
     render.add_argument("--module", help="use case diagrams: draw the use cases of this module")
     render.add_argument("--use-cases", help="use case diagrams: comma-separated use case ids to draw")
     render.add_argument("--diagram-id", help="use this entry of 'diagrams' in the model "
-                                             "(required for every type but usecase and context)")
+                                             "(required for every type but usecase and context; a context diagram takes none)")
     render.add_argument("--title", help="label of the system boundary (or of the system in a context diagram)")
     render.add_argument("--show-ids", action="store_true", help="use case diagrams: write the id above the name of each use case")
     render.add_argument("--no-neighbors", action="store_true", help="use case diagrams: leave out related use cases of other modules")
@@ -131,6 +131,12 @@ def _render(args) -> int:
     warnings: list[str] = []
     hint = ""
     if args.diagram == "context":
+        unused = [flag for flag, value in (("--diagram-id", args.diagram_id), ("--module", args.module),
+                                           ("--use-cases", args.use_cases), ("--show-ids", args.show_ids),
+                                           ("--no-neighbors", args.no_neighbors)) if value]
+        if unused:        # refused, not ignored: the file written would be the one without the option
+            raise DiagramError(f"{', '.join(unused)} {'does' if len(unused) == 1 else 'do'} not apply to a context diagram: "
+                               "its content comes from 'context.flows' in the model")
         svg = render_context_diagram(project, args.title)
     elif args.diagram in ENTRY_TYPES:
         unused = [flag for flag, value in (("--module", args.module), ("--use-cases", args.use_cases), ("--title", args.title),
