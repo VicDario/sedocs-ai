@@ -202,7 +202,7 @@ class _Plan:
             if text is None:
                 self.error("invalid-value", f"{node.label}: {key} must be text, found: {value!r}")
                 text = ""
-            setattr(node, attribute, text)
+            setattr(node, attribute, text if text.strip() else "")
             if key == "id" and not node.id:
                 self.error("missing-field", f"{node.label} has no id")
         if node.id and not node.name:
@@ -378,18 +378,19 @@ class _Plan:
 
         def place(node: _Task, latest: date | None) -> None:
             at.append(node)
+            origin = "the start {start} that its dependencies allow"
             if node.start:
                 start = node.start
             elif latest:
                 start = self._next_work(latest) if node.milestone else self._next_work(latest + timedelta(days=1))
             else:
-                start = self._next_work(self.start)
+                start, origin = self._next_work(self.start), "{start}, the first working day of the plan"
             if node.milestone:
                 end, duration = start, 0
             elif node.end:
                 end, duration = node.end, self._count(start, node.end)
                 if end < start:
-                    self.error("invalid-value", f"{node.label}: end {end} is before the start {start} that its dependencies allow")
+                    self.error("invalid-value", f"{node.label}: end {end} is before {origin.format(start=start)}")
             else:
                 end, duration = self._complete(start, node.duration), node.duration
             spans[node.code] = (start, end, duration)

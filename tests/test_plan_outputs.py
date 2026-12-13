@@ -151,6 +151,16 @@ def test_the_responsibility_matrix_has_a_column_per_member_with_an_id(tmp_path, 
     assert "Table 1. Responsibility matrix" in text and "R: responsible. A: accountable. C: consulted. I: informed." in text
 
 
+def test_members_with_the_same_role_are_told_apart_in_the_matrix_headings(tmp_path, example_data):
+    team = [{"id": "dev1", "name": "Sam Loe", "role": "Developer"}, {"id": "dev2", "name": "Kim Roe", "role": "Developer"},
+            {"id": "qa", "name": "John Roe", "role": "QA lead"}, {"id": "dev3", "role": "Developer"}]
+    plan = {"start": "2027-01-04", "tasks": [{"id": "A", "name": "Build", "duration": 2, "responsible": "dev1", "accountable": "dev2"}]}
+    report = _build(tmp_path, _model(tmp_path, example_data, plan=plan, team=team), [{"responsibility_matrix": None}])
+    (table,) = _tables(report.output)
+    assert table[0] == ["WBS", "Task", "Developer (Sam Loe)", "Developer (Kim Roe)", "QA lead", "Developer (dev3)"]
+    assert table[1][2:] == ["R", "A", "", ""]
+
+
 def test_the_responsibility_matrix_in_spanish(tmp_path, example_data):
     report = _build(tmp_path, _model(tmp_path, example_data), [{"responsibility_matrix": {"title": "Matriz RACI"}}], language="es")
     text = "\n".join(p.text for p in docx.Document(str(report.output)).paragraphs)

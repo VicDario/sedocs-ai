@@ -137,3 +137,24 @@ def test_render_context_keeps_its_own_options(tmp_path, capsys):
                  "-o", str(titled)]) == 0
     assert "Booking service" in titled.read_text(encoding="utf-8") and "Booking service" not in plain.read_text(encoding="utf-8")
     assert capsys.readouterr().out.count("wrote ") == 2
+
+
+@pytest.mark.parametrize("command, reason", [("render", "File exists"), ("build", "File exists"), ("build-figures", "Not a directory"),
+                                             ("text", "File exists")])
+def test_an_output_path_under_a_file_ends_with_one_error_line(command, reason, tmp_path, capsys):
+    (tmp_path / "afile").write_text("not a folder", encoding="utf-8")
+    target = tmp_path / "afile" / "out"
+    if command == "render":
+        output, args = f"{target}.svg", ["render", "usecase", str(EXAMPLE / "project.yaml")]
+    elif command == "build":
+        output, args = f"{target}.docx", ["build", str(EXAMPLE / "test-plan.yaml")]
+    elif command == "build-figures":                        # the images of the figures are written before the document
+        output, args = f"{target}.docx", ["build", str(EXAMPLE / "document.yaml")]
+    else:                                                   # text already answered this way
+        assert main(["build", str(EXAMPLE / "test-plan.yaml"), "-o", str(tmp_path / "plan.docx")]) == 0
+        output, args = f"{target}.txt", ["text", str(tmp_path / "plan.docx")]
+    capsys.readouterr()
+    assert main([*args, "-o", output]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and "Traceback" not in captured.err
+    assert captured.err.strip().splitlines() == [f"error: cannot write {output}: {reason}"]

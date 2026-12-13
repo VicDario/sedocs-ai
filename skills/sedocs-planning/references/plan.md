@@ -73,6 +73,6 @@ The Gantt chart shows one row per task, bars for tasks, thin dark bars for summa
 | `figure` with `diagram: {type: wbs}` | The breakdown diagram. `title` inside `diagram` replaces the project name in the root box |
 | `figure` with `diagram: {type: gantt}` | The Gantt chart. `title` inside `diagram` adds a title above it |
 | `schedule_table` | Title text, or `{title, source}`: code, task, start, end, working days and the codes of the tasks it depends on |
-| `responsibility_matrix` | Title text, or `{title, source}`: one row per task, one column per team member with an `id` (its role, or its name), the letters R, A, C, I and a line that explains them |
+| `responsibility_matrix` | Title text, or `{title, source}`: one row per task, one column per team member with an `id` (its role, or its name; members with the same role also show their name), the letters R, A, C, I and a line that explains them |
 
 A block stops the build when the model has no plan, and the matrix when no task names a team member.
