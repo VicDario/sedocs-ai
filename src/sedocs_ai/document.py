@@ -216,8 +216,11 @@ class _Builder:
         props.author = ", ".join(name for name, _ in self.meta["people"])
         props.last_modified_by = props.author
         props.comments = ""
-        self.output.parent.mkdir(parents=True, exist_ok=True)
-        self.doc.save(str(self.output))
+        try:
+            self.output.parent.mkdir(parents=True, exist_ok=True)
+            self.doc.save(str(self.output))
+        except OSError as exc:
+            raise BuildError(f"cannot write {self.output}: {exc.strerror or exc}") from exc
         self.report.tables, self.report.figures = self.counters["table"], self.counters["figure"]
         return self.report
 
@@ -633,9 +636,12 @@ class _Builder:
 
     def _diagram_image(self, svg: str) -> tuple[Path, float]:
         folder = self.output.parent / ".sedocs"
-        folder.mkdir(parents=True, exist_ok=True)
         stem = f"{self.output.stem}-figure{self.counters['figure'] + 1}"
-        (folder / f"{stem}.svg").write_text(svg, encoding="utf-8")
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f"{stem}.svg").write_text(svg, encoding="utf-8")
+        except OSError as exc:          # the images of a document are written next to it
+            raise BuildError(f"cannot write {self.output}: {exc.strerror or exc}") from exc
         drawn = float(re.search(r'<svg[^>]* width="([\d.]+)"', svg).group(1))
         return svg_to_png(folder / f"{stem}.svg", folder / f"{stem}.png"), drawn / DIAGRAM_PX_PER_INCH
 
@@ -923,7 +929,12 @@ class _Builder:
             return "/".join(letter for letter, key in keys
                             if member == task[key] or (isinstance(task[key], list) and member in task[key]))
         rows = [[task["code"], self._task_cell(task), *(letters(task, m["id"]) for m in members)] for task in plan["tasks"]]
-        columns = [self._label("wbs_code"), self._label("task")] + [m.get("role") or m.get("name") or m["id"] for m in members]
+        plain = [m.get("role") or m.get("name") or m["id"] for m in members]
+        # members with the same heading are told apart by their name, or by their id without one or with the same name
+        named = [text if plain.count(text) == 1 else f"{text} ({m['name']})" if m.get("name") and m["name"] != text
+                 else f"{text} ({m['id']})" for m, text in zip(members, plain)]
+        headings = [text if named.count(text) == 1 else f"{base} ({m['id']})" for m, text, base in zip(members, named, plain)]
+        columns = [self._label("wbs_code"), self._label("task")] + headings
         share = 60 / len(members)
         self._titled_table(str(options.get("title") or self._label("responsibility_matrix")), columns, rows,
                            options.get("source"), widths=[9, 31] + [share] * len(members),

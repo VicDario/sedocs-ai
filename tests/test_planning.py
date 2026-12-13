@@ -257,6 +257,17 @@ def test_an_end_before_the_computed_start_is_an_invalid_value(example_data):
     the_plan = plan(task("T1", duration=5), task("T2", depends_on="T1", end="2027-01-06"))
     found = errors_of(example_data, the_plan)
     assert [code for code, _ in found] == ["invalid-value"] and "task 'T2'" in found[0][1] and "before" in found[0][1]
+    assert found[0][1].endswith("that its dependencies allow")
+
+
+def test_an_end_before_the_start_of_the_plan_names_the_plan(example_data):
+    found = errors_of(example_data, plan(task("T1", end="2026-12-30")))
+    assert found == [("invalid-value", "task 'T1': end 2026-12-30 is before 2027-01-04, the first working day of the plan")]
+
+
+def test_a_task_id_of_only_spaces_is_a_missing_id(example_data):
+    found = errors_of(example_data, plan(task("   ", duration=1)))
+    assert [code for code, _ in found] == ["missing-field"] and found[0][1].endswith("has no id")
 
 
 @pytest.mark.parametrize("value", [5, "mon", [], ["monday"], ["mon", 3], ["Mon"], [["mon"]], {"mon": 1}])

@@ -182,9 +182,12 @@ def _render(args) -> int:
         if args.no_neighbors:
             options["neighbors"] = False
         svg, warnings = render_use_case_diagram(project, **options)
-    output.parent.mkdir(parents=True, exist_ok=True)
     svg_path = output.with_suffix(".svg")
-    svg_path.write_text(svg, encoding="utf-8")
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        svg_path.write_text(svg, encoding="utf-8")
+    except OSError as exc:
+        raise DiagramError(f"cannot write {args.output}: {exc.strerror or exc}") from exc
     if output.suffix.lower() == ".png":
         svg_to_png(svg_path, output, args.width)
     for warning in warnings:
