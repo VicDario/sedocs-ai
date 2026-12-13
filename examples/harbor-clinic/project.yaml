@@ -625,8 +625,53 @@ diagrams:
       - {from: EmailNotifier, to: Notifier, kind: realization}
       - {from: Appointment, to: Notifier, kind: association, navigable: true, label: confirms through}
 
-team:
-  - name: Jane Doe
+team:                                   # an id lets the tasks of the plan name a member
+  - id: manager
+    name: Alex Poe
+    role: Project manager
+  - id: analyst
+    name: Jane Doe
     role: Business analyst
-  - name: John Roe
+  - id: developer
+    name: Sam Loe
+    role: Developer
+  - id: qa
+    name: John Roe
     role: QA lead
+
+# The plan: durations are working days and sedocs computes the dates that are not written.
+plan:
+  start: 2027-01-04
+  holidays: [2027-01-18]
+  tasks:
+    - id: P1
+      name: Inception
+      tasks:
+        - {id: P1.1, name: Interviews with the clinic staff, duration: 5, responsible: analyst, accountable: manager}
+        - {id: P1.2, name: Requirements specification, duration: 8, depends_on: P1.1,
+           responsible: analyst, accountable: manager, consulted: [developer, qa]}
+        - {id: P1.3, name: Requirements approved, milestone: true, depends_on: P1.2}
+    - id: P2
+      name: Design
+      depends_on: P1                    # every task of the phase waits for the end of Inception
+      tasks:
+        - {id: P2.1, name: Architecture and data model, duration: 6,
+           responsible: developer, accountable: manager, consulted: analyst}
+        - {id: P2.2, name: Screen prototypes, duration: 5, responsible: analyst, accountable: manager, informed: developer}
+        - {id: P2.3, name: Test plan, duration: 4, depends_on: P2.2, responsible: qa, accountable: qa, consulted: analyst}
+    - id: P3
+      name: Construction
+      depends_on: P2
+      tasks:
+        - {id: P3.1, name: Scheduling module, duration: 15, responsible: developer, accountable: manager, informed: qa}
+        - {id: P3.2, name: Clinical records module, duration: 12, depends_on: P3.1,
+           responsible: developer, accountable: manager, informed: qa}
+        - {id: P3.3, name: Integration testing, duration: 5, depends_on: P3.2,
+           responsible: qa, accountable: qa, consulted: developer}
+    - id: P4
+      name: Transition
+      depends_on: P3
+      tasks:
+        - {id: P4.1, name: Acceptance testing, duration: 8, responsible: qa, accountable: manager, consulted: analyst}
+        - {id: P4.2, name: Staff training, duration: 3, responsible: analyst, accountable: manager}
+        - {id: P4.3, name: Go-live, milestone: true, depends_on: [P4.1, P4.2]}

@@ -192,3 +192,27 @@ def test_a_plan_figure_that_cannot_be_drawn_stops_the_build(diagram, message, tm
     with pytest.raises(BuildError) as raised:
         _build(tmp_path, _model(tmp_path, example_data, plan=plan), [{"figure": {"title": "F", "diagram": diagram}}])
     assert message in str(raised.value)
+
+
+# ---------------------------------------------------------------- the example
+def test_the_example_plan_checks_clean_and_ends_on_its_go_live(example_project):
+    from sedocs_ai.model import validate
+    from sedocs_ai.planning import schedule
+
+    assert [str(issue) for issue in validate(example_project)] == []
+    plan = schedule(example_project)
+    assert (str(plan["start"]), str(plan["end"]), len(plan["tasks"])) == ("2027-01-04", "2027-03-31", 16)
+    assert [t["code"] for t in plan["tasks"] if t["milestone"]] == ["1.3", "4.3"]
+
+
+@pytest.mark.skipif(not HAS_CONVERTER, reason="no SVG converter installed")
+def test_the_example_project_plan_builds(tmp_path):
+    from pathlib import Path
+
+    example = Path(__file__).resolve().parent.parent / "examples" / "harbor-clinic"
+    report = build_document(example / "project-plan.yaml", tmp_path / "plan.docx")
+    assert (report.tables, report.figures, report.warnings) == (4, 2, [])
+    tables = _tables(report.output)
+    assert tables[0][-1][:4] == ["4.3", "   Go-live", "Mar 31, 2027", "Mar 31, 2027"]
+    assert tables[1][2][:2] == ["Go-live", "March 31, 2027"]               # the hand-written milestone agrees with the schedule
+    assert tables[2][0] == ["WBS", "Task", "Project manager", "Business analyst", "Developer", "QA lead"]

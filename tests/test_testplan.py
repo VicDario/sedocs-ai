@@ -441,14 +441,18 @@ def test_the_example_test_plan_builds_with_the_four_blocks(tmp_path):
 
 
 # ---------------------------------------------------------------- the summary line of `sedocs check`
-def test_check_counts_the_test_cases_of_a_model_that_has_them(capsys):
-    assert main(["check", str(EXAMPLE / "project.yaml")]) == 0
+def test_check_counts_the_test_cases_of_a_model_that_has_them(tmp_path, example_data, capsys):
+    example_data.pop("plan")                                             # the plan adds its own count
+    path = tmp_path / "project.yaml"
+    path.write_text(yaml.safe_dump(example_data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    assert main(["check", str(path)]) == 0
     summary = capsys.readouterr().out.strip().splitlines()[-1]
     assert summary == ("Appointment Booking System: 8 use cases, 6 functional and 3 non-functional requirements, "
                        "15 test cases; 0 errors, 0 warnings")
 
 
 def test_check_keeps_its_summary_for_a_model_without_test_cases(tmp_path, example_data, capsys):
+    example_data.pop("plan")
     path = _model(tmp_path, example_data, cases=None)
     assert main(["check", str(path)]) == 0
     summary = capsys.readouterr().out.strip().splitlines()[-1]

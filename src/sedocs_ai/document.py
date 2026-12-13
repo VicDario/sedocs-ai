@@ -909,7 +909,7 @@ class _Builder:
                  ", ".join(codes[d] for d in task["depends_on"]) or none] for task in plan["tasks"]]
         columns = [self._label(key) for key in ("wbs_code", "task", "start", "end", "working_days", "depends_on")]
         self._titled_table(str(options.get("title") or self._label("schedule")), columns, rows, options.get("source"),
-                           widths=[9, 36, 17, 17, 8, 13], center=(0, 2, 3, 4, 5))
+                           widths=[8, 34, 17, 17, 9, 15], center=(0, 2, 3, 4, 5))
 
     def _b_responsibility_matrix(self, value) -> None:
         options = self._test_options("responsibility_matrix", value, "title", ("title", "source"))
