@@ -361,14 +361,22 @@ class _Plan:
         spans: dict[str, tuple[date, date, int]] = {}
         at: list[_Task] = []
 
-        def leaf(node: _Task) -> None:
-            if node.code in spans:
-                return
-            latest = None
-            for dep in node.needs:
-                for other in dep.leaves:
-                    leaf(other)
-                    latest = max(latest, spans[other.code][1]) if latest else spans[other.code][1]
+        def leaf(first: _Task) -> None:
+            pending = [first]           # no recursion: a chain of dependencies can be longer than the call stack
+            while pending:
+                node = pending[-1]
+                if node.code in spans:
+                    pending.pop()
+                    continue
+                waits_for = [other for dep in node.needs for other in dep.leaves]
+                missing = [other for other in waits_for if other.code not in spans]
+                if missing:
+                    pending.extend(reversed(missing))
+                else:
+                    pending.pop()
+                    place(node, max((spans[other.code][1] for other in waits_for), default=None))
+
+        def place(node: _Task, latest: date | None) -> None:
             at.append(node)
             if node.start:
                 start = node.start

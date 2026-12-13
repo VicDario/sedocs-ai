@@ -228,27 +228,24 @@ def _duplicates(ids: list[str]) -> list[str]:
 def _cycle(graph: dict[str, list[str]]) -> list[str] | None:
     """First cycle found in a directed graph, as the list of nodes on it."""
     state: dict[str, int] = {}
-    stack: list[str] = []
-
-    def visit(node: str) -> list[str] | None:
-        state[node] = 1
-        stack.append(node)
-        for nxt in graph.get(node, []):
-            if state.get(nxt) == 1:
-                return stack[stack.index(nxt):] + [nxt]
-            if nxt in graph and state.get(nxt) is None:
-                found = visit(nxt)
-                if found:
-                    return found
-        stack.pop()
-        state[node] = 2
-        return None
-
-    for node in graph:
-        if state.get(node) is None:
-            found = visit(node)
-            if found:
-                return found
+    for root in graph:                  # depth first without recursion: a chain can be longer than the call stack
+        if state.get(root) is not None:
+            continue
+        state[root] = 1
+        stack = [root]
+        pending = [iter(graph.get(root, []))]
+        while stack:
+            for nxt in pending[-1]:
+                if state.get(nxt) == 1:
+                    return stack[stack.index(nxt):] + [nxt]
+                if nxt in graph and state.get(nxt) is None:
+                    state[nxt] = 1
+                    stack.append(nxt)
+                    pending.append(iter(graph.get(nxt, [])))
+                    break
+            else:
+                state[stack.pop()] = 2
+                pending.pop()
     return None
 
 

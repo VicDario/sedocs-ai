@@ -301,6 +301,34 @@ def test_an_arrow_to_a_successor_that_starts_before_the_end_keeps_the_elbow():
     assert pts[-1][1] == pytest.approx(found["T2"][2], abs=0.05)                         # into its row from the left
 
 
+def test_an_arrow_between_two_milestones_of_the_same_day_is_a_straight_drop():
+    d = date
+    schedule = plan([task("1", "Build", d(2027, 1, 4), d(2027, 1, 8)),
+                     task("2", "Built", d(2027, 1, 8), d(2027, 1, 8), milestone=True, depends_on=["T1"]),
+                     task("3", "Signed", d(2027, 1, 8), d(2027, 1, 8), milestone=True, depends_on=["T2"])])
+    root = parse(render_gantt(schedule)[0])
+    (cx, cy, half), (cx3, cy3, _) = diamonds(root)["T2"], diamonds(root)["T3"]
+    pts = [points for start, end, points in arrows(root) if (start, end) == ("T2", "T3")][0]
+    assert cx3 == pytest.approx(cx, abs=0.05)
+    assert [x for x, _ in pts] == [pytest.approx(cx, abs=0.05)] * 2                      # one vertical stroke, inside the axis
+    assert pts[0][1] == pytest.approx(cy + half, abs=0.05)                               # from the lower tip of the first
+    assert pts[0][1] < pts[1][1] <= cy3 - half + 0.05                                    # to the upper tip of the second
+
+
+def test_an_arrow_from_a_milestone_to_the_task_that_starts_right_after_it_drops_from_the_diamond():
+    d = date
+    schedule = plan([task("1", "Approved", d(2027, 1, 5), d(2027, 1, 5), milestone=True),
+                     task("2", "Build", d(2027, 1, 6), d(2027, 1, 12), depends_on=["T1"])])
+    root = parse(render_gantt(schedule)[0])
+    cx, cy, half = diamonds(root)["T1"]
+    x, _, y, height = bars(root)["T2"]
+    (_, _, pts), = arrows(root)
+    assert x == pytest.approx(cx, abs=0.05)                                              # the bar starts where the milestone is
+    assert len(pts) == 2 and pts[0][0] == pts[1][0]                                      # one vertical stroke
+    assert x <= pts[0][0] <= cx + half and cy <= pts[0][1] <= cy + half                  # from the lower edge of the diamond
+    assert pts[0][1] < pts[1][1] <= y - height / 2 + 0.05                                # onto the top of the bar
+
+
 def waterfall():
     d = date
     return plan([

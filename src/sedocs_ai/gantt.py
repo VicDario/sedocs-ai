@@ -205,6 +205,7 @@ def render_gantt(schedule: dict, title: str | None = None, language: str = "en")
 
     # --- bars and milestones; `ends` keeps where an arrow leaves and arrives
     ends: dict[str, tuple[float, float, float, float, float]] = {}   # left, right, inner x, top, bottom
+    diamond_x: dict[str, float] = {}                                 # centre of each milestone
     for t in tasks:
         cy = centre[t["id"]]
         tid = esc(t["id"])
@@ -213,6 +214,7 @@ def render_gantt(schedule: dict, title: str | None = None, language: str = "en")
             shape = diamond(cx, cy, MILESTONE_HALF).replace('fill="white"', f'fill="{STROKE}"')
             out.append(f'<g class="milestone" data-task="{tid}">{shape}</g>')
             ends[t["id"]] = (cx, cx + MILESTONE_HALF, cx, cy - MILESTONE_HALF, cy + MILESTONE_HALF)
+            diamond_x[t["id"]] = cx
             continue
         x0, x1 = x_of(t["start"]), x_of(t["end"] + timedelta(days=1))
         half_h = (SUMMARY_H / 2) if t["summary"] else BAR_H / 2
@@ -235,9 +237,15 @@ def render_gantt(schedule: dict, title: str | None = None, language: str = "en")
                 continue
             x1, y1 = ends[pred][1], centre[pred]
             x2, y2 = ends[t["id"]][0], centre[t["id"]]
-            if x2 >= x1:                # along the predecessor's row, then onto the nearest edge of the successor
-                xv = ends[t["id"]][2]
-                down = y2 > y1
+            xv = ends[t["id"]][2]
+            down = y2 > y1
+            if pred in diamond_x and diamond_x[pred] <= x2 and xv < x1:
+                # the successor starts where the milestone is: straight from the edge of the diamond onto it
+                reach = MILESTONE_HALF - (xv - diamond_x[pred])
+                tip = (xv, ends[t["id"]][3] if down else ends[t["id"]][4])
+                head, base = arrow_filled(tip, (xv, tip[1] + (-HEAD if down else HEAD)), HEAD)
+                pts = [(xv, y1 + (reach if down else -reach)), tip]
+            elif x2 >= x1:              # along the predecessor's row, then onto the nearest edge of the successor
                 tip = (xv, ends[t["id"]][3] if down else ends[t["id"]][4])
                 head, base = arrow_filled(tip, (xv, tip[1] + (-HEAD if down else HEAD)), HEAD)
                 pts = [(x1, y1), (xv, y1), tip]

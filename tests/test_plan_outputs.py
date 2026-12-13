@@ -185,7 +185,7 @@ def test_figures_place_the_gantt_chart_and_the_breakdown(tmp_path, example_data)
 
 @pytest.mark.parametrize("diagram, message", [
     ({"type": "gantt", "module": "M1"}, "figure 'F': unknown diagram option(s) module"),
-    ({"type": "wbs"}, "figure 'F': the model has no plan: add 'plan' with its tasks"),
+    ({"type": "wbs"}, "section 'Plan', block 'figure': figure 'F': the model has no plan: add 'plan' with its tasks"),
 ])
 def test_a_plan_figure_that_cannot_be_drawn_stops_the_build(diagram, message, tmp_path, example_data):
     plan = None if diagram["type"] == "wbs" else PLAN
