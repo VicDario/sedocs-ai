@@ -36,7 +36,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
-            librsvg2-bin poppler-utils libreoffice-writer-nogui fonts-liberation
+            librsvg2-bin poppler-utils libreoffice-writer-nogui libreoffice-impress-nogui fonts-liberation
 
       - name: Install the package
         run: python -m pip install -e ".[dev]"

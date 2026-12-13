@@ -23,6 +23,7 @@ from . import __version__
 from .context import render_context_diagram
 from .deck import build_deck, spec_kind
 from .diagrams import ENTRY_TYPES, PLAN_NOUNS, PLAN_TYPES, RENDER_TYPES, find, render_entry, render_plan
+from .deckinfo import deck_text, inspect_deck
 from .docinfo import DocumentError, inspect_docx
 from .doctor import check as doctor_check
 from .document import BuildError, build_document
@@ -66,13 +67,13 @@ def _parser() -> argparse.ArgumentParser:
     build.add_argument("spec")
     build.add_argument("-o", "--output", help="output .docx, or .pptx for a deck (default: out/<spec name> next to the spec)")
 
-    prev = commands.add_parser("preview", help="render a .docx to PDF and page images")
+    prev = commands.add_parser("preview", help="render a .docx or a .pptx to PDF and page images")
     prev.add_argument("document")
     prev.add_argument("--out-dir", help="folder for the PDF and the images (default: .sedocs/preview next to the file)")
     prev.add_argument("--dpi", type=int, default=80)
     prev.add_argument("--no-images", action="store_true", help="only the PDF")
 
-    insp = commands.add_parser("inspect", help="show the structure and the loose ends of a .docx")
+    insp = commands.add_parser("inspect", help="show the structure and the loose ends of a .docx or a .pptx")
     insp.add_argument("document")
 
     rev = commands.add_parser("review", help="check a .docx against a rubric and report what is missing")
@@ -83,7 +84,7 @@ def _parser() -> argparse.ArgumentParser:
     rev.add_argument("--json", action="store_true", help="the report as JSON")
     rev.add_argument("--strict", action="store_true", help="exit 1 when a criterion is missing or pending")
 
-    text = commands.add_parser("text", help="print the content of a .docx as plain text")
+    text = commands.add_parser("text", help="print the content of a .docx or a .pptx as plain text")
     text.add_argument("document")
     text.add_argument("-o", "--output", help="write the text to this file instead of the screen")
 
@@ -221,7 +222,31 @@ def _preview(args) -> int:
     return 0
 
 
+def _is_deck(path: str) -> bool:
+    return str(path).lower().endswith(".pptx")
+
+
+def _inspect_deck(path: str) -> int:
+    info = inspect_deck(path)
+    print(f"title: {info['title']}\nauthor: {info['author']}")
+    print(f"size: {info['size']}  slides: {len(info['slides'])}  pictures: {info['pictures']}  tables: {info['tables']}")
+    print("slides:")
+    for slide in info["slides"]:
+        parts = [f"{slide['words']} word" + ("" if slide["words"] == 1 else "s")]
+        parts += [f"{slide[key]} {noun}" + ("" if slide[key] == 1 else "s") for key, noun in (("pictures", "picture"), ("tables", "table"))
+                  if slide[key]]
+        parts += ["notes"] if slide["notes"] else []
+        print(f"  {slide['number']:>2}  {slide['title'] or '(no title)'} ({', '.join(parts)})")
+    for problem in info["problems"]:
+        print("PROBLEM " + problem)
+    for dense in info["dense"]:
+        print(f"NOTE {dense} is a lot to read on one slide")
+    return 1 if info["problems"] else 0
+
+
 def _inspect(args) -> int:
+    if _is_deck(args.document):
+        return _inspect_deck(args.document)
     info = inspect_docx(args.document)
     print(f"title: {info['title']}\nauthor: {info['author']}")
     print(f"tables: {info['tables']}  figures: {info['figures']}  citations: {len(info['cited'])}  sources: {len(info['sources'])}")
@@ -260,7 +285,7 @@ def _review(args) -> int:
 
 
 def _text(args) -> int:
-    _write(args.output, document_text(args.document))
+    _write(args.output, deck_text(args.document) if _is_deck(args.document) else document_text(args.document))
     return 0
 
 

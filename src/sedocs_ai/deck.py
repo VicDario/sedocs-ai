@@ -294,9 +294,11 @@ class _Deck:
 
     def _footer(self, slide) -> None:
         top = self.height - 0.2 - FOOTER_H
-        _, frame = self._box(slide, "Footer", MARGIN, top, self.width - 2 * MARGIN - 1.0, FOOTER_H, MSO_ANCHOR.MIDDLE)
+        box, frame = self._box(slide, "Footer", MARGIN, top, self.width - 2 * MARGIN - 1.0, FOOTER_H, MSO_ANCHOR.MIDDLE)
+        self._as_placeholder(box, "ftr", 11)
         self._line(frame, _plain(self.meta["title"]), 10, "muted", first=True)
-        _, frame = self._box(slide, "Slide number", self.width - MARGIN - 0.9, top, 0.9, FOOTER_H, MSO_ANCHOR.MIDDLE)
+        box, frame = self._box(slide, "Slide number", self.width - MARGIN - 0.9, top, 0.9, FOOTER_H, MSO_ANCHOR.MIDDLE)
+        self._as_placeholder(box, "sldNum", 12)
         paragraph = frame.paragraphs[0]
         paragraph.alignment = PP_ALIGN.RIGHT
         number = OxmlElement("a:fld")           # a field that PowerPoint fills with the number of the slide
@@ -318,6 +320,16 @@ class _Deck:
         number.append(look)
         number.append(shown)
         paragraph._p.append(number)
+
+    @staticmethod
+    def _as_placeholder(shape, kind: str, index: int) -> None:
+        """Mark a text box as the footer or the slide number of its slide, so a reader can tell it from the content."""
+        mark = OxmlElement("p:ph")
+        mark.set("type", kind)
+        mark.set("sz", "quarter")
+        mark.set("idx", str(index))
+        shape._element.nvSpPr.nvPr.append(mark)
+        shape._element.nvSpPr.cNvSpPr.attrib.pop("txBox", None)
 
     # ------------------------------------------------------------------ figures
     def _figure_slide(self, heading: str, value, items):

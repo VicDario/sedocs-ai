@@ -1,4 +1,4 @@
-"""Render a Word document to PDF and to page images, so a person or an agent can look at it."""
+"""Render a Word document or a PowerPoint deck to PDF and to page images, so a person or an agent can look at it."""
 from __future__ import annotations
 
 import shutil
@@ -10,11 +10,11 @@ class PreviewError(RuntimeError):
     pass
 
 
-def _office() -> str:
+def _office(kind: str = ".docx") -> str:
     for name in ("soffice", "libreoffice"):
         if shutil.which(name):
             return name
-    raise PreviewError("LibreOffice is not installed: it is needed to turn the .docx into a PDF")
+    raise PreviewError(f"LibreOffice is not installed: it is needed to turn the {kind} into a PDF")
 
 
 def docx_to_pdf(docx_path: str | Path, out_dir: str | Path) -> Path:
@@ -25,7 +25,7 @@ def docx_to_pdf(docx_path: str | Path, out_dir: str | Path) -> Path:
     pdf = out_dir / (docx_path.stem + ".pdf")
     pdf.unlink(missing_ok=True)          # a PDF from an earlier run must not pass for this one
     try:
-        result = subprocess.run([_office(), "--headless", "--convert-to", "pdf", "--outdir", str(out_dir), str(docx_path)],
+        result = subprocess.run([_office(docx_path.suffix.lower() or ".docx"), "--headless", "--convert-to", "pdf", "--outdir", str(out_dir), str(docx_path)],
                                 capture_output=True, text=True, timeout=300)
     except subprocess.TimeoutExpired as exc:
         raise PreviewError("LibreOffice did not finish converting the document within 5 minutes") from exc
@@ -49,7 +49,7 @@ def pdf_to_pngs(pdf: Path, out_dir: Path, dpi: int = 80) -> list[Path]:
 
 
 def preview(docx_path: str | Path, out_dir: str | Path | None = None, dpi: int = 80, images: bool = True):
-    """PDF of the document and one PNG per page. Pagination is LibreOffice's, close to Word's."""
+    """PDF of the document and one PNG per page, or per slide of a deck. Pagination is LibreOffice's, close to Word's."""
     docx_path = Path(docx_path)
     out_dir = Path(out_dir) if out_dir else docx_path.resolve().parent / ".sedocs" / "preview"
     pdf = docx_to_pdf(docx_path, out_dir)
