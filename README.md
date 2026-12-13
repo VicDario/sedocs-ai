@@ -11,7 +11,7 @@ The repository has two layers:
 - **A command-line tool**, `sedocs`, that works on its own.
 - **Agent skills** that teach an AI coding agent how to use the tool: what to ask, which rules to follow and how to check the result. They are packaged as a Claude Code plugin and are plain Markdown folders, so other agents can use them too.
 
-Status: version 0.4. See [Roadmap](#roadmap) for what is not covered yet.
+Status: version 0.5. See [Roadmap](#roadmap) for what is not covered yet.
 
 ## Install
 
@@ -95,17 +95,18 @@ The spec, the content blocks and the profile settings are documented in [`skills
 | `sedocs-behavior` | Activity, state machine and sequence diagrams, each an entry of the model |
 | `sedocs-structure` | Class diagrams, entity-relationship diagrams and the data dictionary |
 | `sedocs-test-plan` | Test cases traced to use cases and requirements, and the test plan document |
+| `sedocs-planning` | The plan of the project: work breakdown structure, Gantt chart, schedule and responsibility matrix |
 | `sedocs-document` | The Word document: cover, sections, tables, figures, citations, templates |
 | `sedocs-review` | Reviewing a document against a rubric or checklist and reporting what is missing |
 
-Each skill can be used alone. In Claude Code they are invoked as `/sedocs-ai:sedocs`, `/sedocs-ai:sedocs-use-cases`, `/sedocs-ai:sedocs-behavior`, `/sedocs-ai:sedocs-structure`, `/sedocs-ai:sedocs-test-plan`, `/sedocs-ai:sedocs-document` and `/sedocs-ai:sedocs-review`, or picked up automatically from the request.
+Each skill can be used alone. In Claude Code they are invoked as `/sedocs-ai:sedocs`, `/sedocs-ai:sedocs-use-cases`, `/sedocs-ai:sedocs-behavior`, `/sedocs-ai:sedocs-structure`, `/sedocs-ai:sedocs-test-plan`, `/sedocs-ai:sedocs-planning`, `/sedocs-ai:sedocs-document` and `/sedocs-ai:sedocs-review`, or picked up automatically from the request.
 
 ## Roadmap
 
 Not covered in this version:
 
-- Planning artefacts: work breakdown structure, Gantt chart, responsibility matrix.
 - Slide decks.
+- In a plan: lags between tasks, percent complete, critical path.
 
 Known limits: automatic layout handles two columns of use cases and reports any line that crosses a use case, to be fixed with manual positions; the table of contents is a Word field that Word fills in when it is updated.
 

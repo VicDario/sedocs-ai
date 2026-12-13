@@ -12,7 +12,7 @@ HAS_OFFICE = bool(shutil.which("soffice") or shutil.which("libreoffice")) and bo
 
 def test_check_reports_and_sets_the_exit_code(tmp_path, capsys):
     assert main(["check", str(EXAMPLE / "project.yaml")]) == 0
-    assert "8 use cases, 6 functional and 3 non-functional requirements, 15 test cases; 0 errors, 0 warnings" in capsys.readouterr().out
+    assert "8 use cases, 6 functional and 3 non-functional requirements, 15 test cases, 16 tasks; 0 errors, 0 warnings" in capsys.readouterr().out
     broken = tmp_path / "project.yaml"
     broken.write_text((EXAMPLE / "project.yaml").read_text(encoding="utf-8").replace("actors: [veterinarian]", "actors: [nobody]"),
                       encoding="utf-8")

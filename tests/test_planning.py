@@ -14,6 +14,14 @@ TEAM = [{"id": "analyst", "name": "Jane Doe", "role": "Business analyst"},
         {"name": "Sam Poe"}]
 
 
+@pytest.fixture
+def example_data(example_data) -> dict:
+    """The example model as it is without planning: no plan, and a team whose members have no id."""
+    example_data.pop("plan", None)
+    example_data["team"] = [{"name": "Jane Doe", "role": "Business analyst"}, {"name": "John Roe", "role": "QA lead"}]
+    return example_data
+
+
 def task(task_id, **changes) -> dict:
     base = {"id": task_id, "name": f"Task {task_id}"}
     base.update(changes)

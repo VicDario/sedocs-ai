@@ -1,0 +1,74 @@
+# Example document spec: a project plan built from project.yaml and its plan.
+document:
+  title: Project Plan
+  responsible:
+    - name: Alex Poe
+      role: Project manager
+    - name: Jane Doe
+      role: Business analyst
+  date: 2026-12-14
+  version: "1.0"
+  status: Draft
+
+model: project.yaml
+
+profile:
+  toc: true
+  captions:
+    position: above
+
+sections:
+  - heading: Introduction
+    content:
+      - >-
+        This plan describes how the **Appointment Booking System** of Harbor Vet Clinic is delivered:
+        the work it is broken into, when each part is done, who answers for it and the dates the
+        clinic can count on.
+      - >-
+        The plan covers the first release: the Scheduling and Clinical records modules. Billing and
+        the connection with the laboratory are left for a later release.
+  - heading: Work breakdown structure
+    content:
+      - >-
+        The project has four phases. Each phase is broken into the tasks that produce its results;
+        a phase ends with a milestone when its result needs an approval.
+      - figure:
+          title: Work breakdown structure of the project
+          diagram: {type: wbs}
+  - heading: Schedule
+    content:
+      - >-
+        Durations are working days, Monday to Friday; the clinic holiday of January 18 is not worked.
+        A task starts on the working day after the tasks it depends on, and a phase starts when the
+        phase before it has ended.
+      - figure:
+          title: Gantt chart of the project
+          diagram: {type: gantt}
+      - schedule_table: Schedule of the project
+  - heading: Milestones
+    content:
+      - table:
+          title: Milestones of the project
+          columns: [Milestone, Date, What it confirms]
+          widths: [28, 22, 50]
+          rows:
+            - [Requirements approved, "January 21, 2027", The clinic accepts the requirements specification.]
+            - [Go-live, "March 31, 2027", "Acceptance tests have passed, the staff is trained and the system is in use."]
+  - heading: Responsibilities
+    content:
+      - >-
+        Every task has one person who answers for its result and at least one who does the work.
+        People who must be asked before a decision, or told after it, are named where it applies.
+      - responsibility_matrix: Responsibility matrix of the project
+  - heading: Assumptions and risks
+    content:
+      - bullets:
+          - The clinic staff is available for the interviews during the first week.
+          - The test environment is ready before integration testing starts.
+      - table:
+          title: Risks of the plan
+          columns: [Risk, Effect, Response]
+          widths: [32, 30, 38]
+          rows:
+            - [Requirements change after their approval, Construction takes longer, Changes go through the project manager and move the go-live date.]
+            - [The developer is absent during construction, The modules are late, The analyst prepares the test data ahead so that testing can start at once.]
