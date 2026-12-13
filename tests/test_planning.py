@@ -1,6 +1,6 @@
 """The plan in the project model: its validation and the computed schedule."""
 import copy
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -184,6 +184,21 @@ def test_a_cycle_through_an_inherited_dependency_is_found(example_data):
     the_plan = plan(task("S", depends_on="X", tasks=[task("S1", duration=1)]), task("X", duration=1, depends_on="S1"))
     found = errors_of(example_data, the_plan)
     assert [code for code, _ in found] == ["dependency-cycle"]
+
+
+def test_a_long_chain_written_from_its_last_task_is_scheduled(example_data):
+    count = 1500                                            # deeper than the call stack of the interpreter
+    the_plan = plan(*[task(f"T{n}", duration=1, depends_on=f"T{n + 1}" if n + 1 < count else None) for n in range(count)])
+    assert errors_of(copy.deepcopy(example_data), the_plan) == []
+    found = rows(sched(example_data, the_plan))
+    assert found[f"T{count - 1}"]["start"] == date(2027, 1, 4)
+    assert found["T0"]["end"] == date(2027, 1, 4) + timedelta(days=299 * 7 + 4)        # 1500 working days: 299 weeks and 5 days
+
+
+def test_a_long_cycle_is_reported_as_a_cycle(example_data):
+    count = 1500
+    the_plan = plan(*[task(f"T{n}", duration=1, depends_on=f"T{(n + 1) % count}") for n in range(count)])
+    assert [code for code, _ in errors_of(example_data, the_plan)] == ["dependency-cycle"]
 
 
 def test_a_task_that_cannot_get_a_start_is_an_error(example_data):

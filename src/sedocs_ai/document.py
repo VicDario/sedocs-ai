@@ -623,8 +623,8 @@ class _Builder:
                 raise BuildError(f"figure '{title}': unknown diagram option(s) {', '.join(sorted(set(options) - {'title'}))}")
             try:
                 svg, layout_warnings = render_plan(kind, self.project, options.get("title"))
-            except DiagramError as exc:
-                raise BuildError(f"figure '{title}': {exc}") from exc
+            except DiagramError as exc:             # the block wrapper adds the section
+                raise DiagramError(f"figure '{title}': {exc}") from exc
             self.report.warnings += [f"figure '{title}': {w}" for w in layout_warnings]
         else:
             raise BuildError(f"figure '{title}': unknown diagram type '{kind}' "
