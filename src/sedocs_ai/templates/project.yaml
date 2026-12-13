@@ -121,3 +121,16 @@ use_cases:
 #     steps:
 #       - {action: What the tester does, expected: What the system answers}
 #     expected: The result that makes the case pass.
+
+# team:                        # the people of the project; a member named by a task needs an id
+#   - {id: analyst, name: Name of the person, role: Business analyst}
+
+# plan:                        # the schedule: sedocs computes the dates that are not written
+#   start: 2027-01-04
+#   tasks:
+#     - id: P1
+#       name: A phase
+#       tasks:                 # a task with subtasks takes its dates from them
+#         - {id: P1.1, name: A task, duration: 5, responsible: analyst, accountable: analyst}
+#         - {id: P1.2, name: Another task, duration: 3, depends_on: P1.1, responsible: analyst, accountable: analyst}
+#         - {id: P1.3, name: Phase approved, milestone: true, depends_on: P1.2}

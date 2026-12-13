@@ -63,6 +63,15 @@ LABELS: dict[str, dict[str, str]] = {
         "steps": "Steps",
         "expected_result": "Expected result",
         "test_coverage": "Test coverage",
+        "schedule": "Schedule",
+        "responsibility_matrix": "Responsibility matrix",
+        "wbs_code": "WBS",
+        "task": "Task",
+        "start": "Start",
+        "end": "End",
+        "working_days": "Days",
+        "depends_on": "Depends on",
+        "raci_legend": "R: responsible. A: accountable. C: consulted. I: informed.",
         "level_unit": "Unit",
         "level_integration": "Integration",
         "level_system": "System",
@@ -132,6 +141,15 @@ LABELS: dict[str, dict[str, str]] = {
         "steps": "Pasos",
         "expected_result": "Resultado esperado",
         "test_coverage": "Cobertura de pruebas",
+        "schedule": "Cronograma",
+        "responsibility_matrix": "Matriz de responsabilidades",
+        "wbs_code": "EDT",
+        "task": "Tarea",
+        "start": "Inicio",
+        "end": "Fin",
+        "working_days": "Días",
+        "depends_on": "Depende de",
+        "raci_legend": "R: responsable. A: aprobador. C: consultado. I: informado.",
         "level_unit": "Unitaria",
         "level_integration": "Integración",
         "level_system": "Sistema",
@@ -174,12 +192,18 @@ def t(lang: str, key: str, **values) -> str:
     return text.format(**values) if values else text
 
 
-def format_date(value, lang: str) -> str:
-    """Dates given as YAML dates are written out in the output language; text is kept as given."""
+def format_date(value, lang: str, short: bool = False) -> str:
+    """Dates given as YAML dates are written out in the output language; text is kept as given.
+
+    `short` gives the form for a table cell: 'Jan 4, 2027' and '4 ene 2027'.
+    """
     if isinstance(value, _dt.datetime):
         value = value.date()
     if not isinstance(value, _dt.date):
         return str(value)
+    if short:
+        name = _MONTHS_SHORT[language(lang)][value.month - 1]
+        return f"{value.day} {name.lower()} {value.year}" if language(lang) == "es" else f"{name} {value.day}, {value.year}"
     month = _MONTHS[language(lang)][value.month - 1]
     if language(lang) == "es":
         return f"{value.day} de {month} de {value.year}"

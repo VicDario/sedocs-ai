@@ -21,11 +21,12 @@ from pathlib import Path
 
 from . import __version__
 from .context import render_context_diagram
-from .diagrams import ALL_TYPES, ENTRY_TYPES, find, render_entry
+from .diagrams import ENTRY_TYPES, PLAN_NOUNS, PLAN_TYPES, RENDER_TYPES, find, render_entry, render_plan
 from .docinfo import DocumentError, inspect_docx
 from .doctor import check as doctor_check
 from .document import BuildError, build_document
 from .model import ModelError, has_errors, load_project, validate
+from .planning import task_count
 from .preview import PreviewError, preview
 from .raster import RenderError, svg_to_png
 from .review import ReviewError, document_text, load_judgments, load_rubric, render_markdown, review_document
@@ -47,14 +48,15 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("--strict", action="store_true", help="treat warnings as errors")
 
     render = commands.add_parser("render", help="draw a diagram of the model")
-    render.add_argument("diagram", choices=ALL_TYPES)
+    render.add_argument("diagram", choices=RENDER_TYPES)
     render.add_argument("model")
     render.add_argument("-o", "--output", required=True, help="output file, .svg or .png")
     render.add_argument("--module", help="use case diagrams: draw the use cases of this module")
     render.add_argument("--use-cases", help="use case diagrams: comma-separated use case ids to draw")
     render.add_argument("--diagram-id", help="use this entry of 'diagrams' in the model "
-                                             "(required for every type but usecase and context; a context diagram takes none)")
-    render.add_argument("--title", help="label of the system boundary (or of the system in a context diagram)")
+                                             "(for activity, state, sequence, class and er; optional for usecase)")
+    render.add_argument("--title", help="label of the system boundary, of the system in a context diagram, "
+                                        "or title of a Gantt chart or of a breakdown")
     render.add_argument("--show-ids", action="store_true", help="use case diagrams: write the id above the name of each use case")
     render.add_argument("--no-neighbors", action="store_true", help="use case diagrams: leave out related use cases of other modules")
     render.add_argument("--width", type=int, default=2400, help="pixel width of the PNG (default 2400)")
@@ -114,8 +116,9 @@ def _check(args) -> int:
     errors = sum(issue.level == "error" for issue in issues)
     warnings = len(issues) - errors
     tests = f", {len(project.test_cases)} test cases" if project.test_cases else ""      # only a model that has them
+    tasks = f", {task_count(project)} tasks" if project.plan is not None else ""
     print(f"{project.name or args.model}: {len(project.use_cases)} use cases, {len(project.functional)} functional and "
-          f"{len(project.non_functional)} non-functional requirements{tests}; {errors} errors, {warnings} warnings")
+          f"{len(project.non_functional)} non-functional requirements{tests}{tasks}; {errors} errors, {warnings} warnings")
     return 1 if errors or (args.strict and warnings) else 0
 
 
@@ -130,14 +133,18 @@ def _render(args) -> int:
         return 1
     warnings: list[str] = []
     hint = ""
-    if args.diagram == "context":
+    if args.diagram == "context" or args.diagram in PLAN_TYPES:
         unused = [flag for flag, value in (("--diagram-id", args.diagram_id), ("--module", args.module),
                                            ("--use-cases", args.use_cases), ("--show-ids", args.show_ids),
                                            ("--no-neighbors", args.no_neighbors)) if value]
+        noun, origin = ("a context diagram", "context.flows") if args.diagram == "context" else (PLAN_NOUNS[args.diagram], "plan")
         if unused:        # refused, not ignored: the file written would be the one without the option
-            raise DiagramError(f"{', '.join(unused)} {'does' if len(unused) == 1 else 'do'} not apply to a context diagram: "
-                               "its content comes from 'context.flows' in the model")
-        svg = render_context_diagram(project, args.title)
+            raise DiagramError(f"{', '.join(unused)} {'does' if len(unused) == 1 else 'do'} not apply to {noun}: "
+                               f"its content comes from '{origin}' in the model")
+        if args.diagram == "context":
+            svg = render_context_diagram(project, args.title)
+        else:
+            svg, warnings = render_plan(args.diagram, project, args.title)
     elif args.diagram in ENTRY_TYPES:
         unused = [flag for flag, value in (("--module", args.module), ("--use-cases", args.use_cases), ("--title", args.title),
                                            ("--show-ids", args.show_ids), ("--no-neighbors", args.no_neighbors)) if value]

@@ -25,7 +25,7 @@ from docx.shared import Cm, Inches, Pt, RGBColor, Twips
 
 from . import citations, i18n
 from .context import render_context_diagram
-from .diagrams import ALL_TYPES, ENTRY_TYPES, find, render_entry
+from .diagrams import ENTRY_TYPES, PLAN_TYPES, RENDER_TYPES, find, plan_of, render_entry, render_plan
 from .model import TEST_LEVELS, TEST_PRIORITIES, ModelError, Project, load_project, validate
 from .profile import ProfileError, load_profile
 from .raster import RenderError, png_size, svg_to_png
@@ -37,7 +37,7 @@ PAGE_SIZES = {"letter": (Inches(8.5), Inches(11)), "a4": (Cm(21), Cm(29.7))}
 ALIGN = {"justify": WD_ALIGN_PARAGRAPH.JUSTIFY, "left": WD_ALIGN_PARAGRAPH.LEFT}
 MODEL_BLOCKS = ("actors_table", "requirements_table", "business_rules_table", "use_case_table", "use_case_card",
                 "use_case_cards", "traceability_table", "data_dictionary", "test_case_table", "test_case_card",
-                "test_case_cards", "test_coverage_table")
+                "test_case_cards", "test_coverage_table", "schedule_table", "responsibility_matrix")
 HEADING_SIZES = {1: 16, 2: 13, 3: 11.5}     # points, for the three heading levels
 DIAGRAM_PX_PER_INCH = 200     # diagrams are drawn at this scale, so their text prints at about 7 pt
 BLOCKS = ("paragraph", "bullets", "numbered", "table", "figure", "page_break", "references") + MODEL_BLOCKS
@@ -618,9 +618,17 @@ class _Builder:
             if set(options) - {"title"}:
                 raise BuildError(f"figure '{title}': unknown diagram option(s) {', '.join(sorted(set(options) - {'title'}))}")
             svg = render_context_diagram(self.project, options.get("title"))
+        elif kind in PLAN_TYPES:
+            if set(options) - {"title"}:
+                raise BuildError(f"figure '{title}': unknown diagram option(s) {', '.join(sorted(set(options) - {'title'}))}")
+            try:
+                svg, layout_warnings = render_plan(kind, self.project, options.get("title"))
+            except DiagramError as exc:
+                raise BuildError(f"figure '{title}': {exc}") from exc
+            self.report.warnings += [f"figure '{title}': {w}" for w in layout_warnings]
         else:
             raise BuildError(f"figure '{title}': unknown diagram type '{kind}' "
-                             f"(use {', '.join(ALL_TYPES[:-1])} or {ALL_TYPES[-1]})")
+                             f"(use {', '.join(RENDER_TYPES[:-1])} or {RENDER_TYPES[-1]})")
         return self._diagram_image(svg)
 
     def _diagram_image(self, svg: str) -> tuple[Path, float]:
@@ -885,6 +893,46 @@ class _Builder:
             raise DiagramError(f"unknown scope '{scope}' (use requirements or use_cases)")
         self._titled_table(str(options.get("title") or self._label("test_coverage")), columns, rows, options.get("source"),
                            widths=[12, 36, 52], center=(0,))
+
+    # ------------------------------------------------------------------ the plan
+    @staticmethod
+    def _task_cell(task: dict) -> str:
+        return "\u00a0" * 3 * (task["level"] - 1) + task["name"]      # subtasks are indented under their parent
+
+    def _b_schedule_table(self, value) -> None:
+        options = self._test_options("schedule_table", value, "title", ("title", "source"))
+        plan = plan_of(self.project)
+        codes = {task["id"]: task["code"] for task in plan["tasks"]}
+        none = self._label("none")
+        rows = [[task["code"], self._task_cell(task), i18n.format_date(task["start"], self.lang, short=True),
+                 i18n.format_date(task["end"], self.lang, short=True), task["duration"],
+                 ", ".join(codes[d] for d in task["depends_on"]) or none] for task in plan["tasks"]]
+        columns = [self._label(key) for key in ("wbs_code", "task", "start", "end", "working_days", "depends_on")]
+        self._titled_table(str(options.get("title") or self._label("schedule")), columns, rows, options.get("source"),
+                           widths=[9, 36, 17, 17, 8, 13], center=(0, 2, 3, 4, 5))
+
+    def _b_responsibility_matrix(self, value) -> None:
+        options = self._test_options("responsibility_matrix", value, "title", ("title", "source"))
+        plan = plan_of(self.project)
+        keys = (("R", "responsible"), ("A", "accountable"), ("C", "consulted"), ("I", "informed"))
+        if not any(task[key] for task in plan["tasks"] for _, key in keys):
+            raise DiagramError("no task of the plan names a team member: add 'responsible' and 'accountable' to the tasks")
+        members = plan["team"]
+
+        def letters(task: dict, member: str) -> str:
+            return "/".join(letter for letter, key in keys
+                            if member == task[key] or (isinstance(task[key], list) and member in task[key]))
+        rows = [[task["code"], self._task_cell(task), *(letters(task, m["id"]) for m in members)] for task in plan["tasks"]]
+        columns = [self._label("wbs_code"), self._label("task")] + [m.get("role") or m.get("name") or m["id"] for m in members]
+        share = 60 / len(members)
+        self._titled_table(str(options.get("title") or self._label("responsibility_matrix")), columns, rows,
+                           options.get("source"), widths=[9, 31] + [share] * len(members),
+                           center=(0, *range(2, 2 + len(members))))
+        legend = self._paragraph(style="Caption", body_format=False)
+        legend.paragraph_format.space_before, legend.paragraph_format.space_after = Pt(3), Pt(10)
+        self._inline(legend, self._label("raci_legend"), size=float(self.profile["captions"]["size"]))
+        for run in legend.runs:
+            run.italic = True
 
     # ------------------------------------------------------------------ references
     def _b_references(self, value) -> None:

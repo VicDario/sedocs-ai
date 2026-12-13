@@ -3,19 +3,24 @@
 Use case and context diagrams are drawn from the model itself. Behavior diagrams (activity, state,
 sequence) and structure diagrams (class, er) carry their own content in an entry of `diagrams`; each
 type lives in its own module with the same two functions: `check(entry, project)` returns the issues
-of an entry and `render(entry, project)` returns its SVG and the layout warnings.
+of an entry and `render(entry, project)` returns its SVG and the layout warnings. The Gantt chart and
+the work breakdown structure are drawn from the schedule of `plan`; they are never an entry of `diagrams`.
 """
 from __future__ import annotations
 
 import importlib
 
 from .model import Issue, Project
+from .usecase import DiagramError
 
 MODEL_TYPES = ("usecase", "context")
 BEHAVIOR_TYPES = ("activity", "state", "sequence")
 STRUCTURE_TYPES = ("class", "er")
 ENTRY_TYPES = BEHAVIOR_TYPES + STRUCTURE_TYPES      # the types whose content is their entry of `diagrams`
-ALL_TYPES = MODEL_TYPES + ENTRY_TYPES
+ALL_TYPES = MODEL_TYPES + ENTRY_TYPES              # what an entry of `diagrams` can be
+PLAN_TYPES = ("gantt", "wbs")                       # drawn from `plan`
+RENDER_TYPES = ALL_TYPES + PLAN_TYPES               # what the command line and a figure can draw
+PLAN_NOUNS = {"gantt": "a Gantt chart", "wbs": "a work breakdown structure diagram"}
 _MODULES = {"class": "classdiagram", "er": "erdiagram"}     # a type whose module has another name
 
 
@@ -35,6 +40,31 @@ def check_entry(entry: dict, project: Project) -> list[Issue]:
 def render_entry(entry: dict, project: Project) -> tuple[str, list[str]]:
     """SVG and layout warnings of an entry diagram; raises DiagramError when the entry has errors."""
     return _module(str(entry.get("type"))).render(entry, project)
+
+
+def plan_of(project: Project) -> dict:
+    """The computed schedule of the model; a model without a plan, or with a plan in error, is a DiagramError."""
+    from .planning import PlanError, schedule      # imported here: only the planning artefacts need it
+
+    try:
+        plan = schedule(project)
+    except PlanError as exc:
+        raise DiagramError(str(exc)) from exc
+    if plan is None:
+        raise DiagramError("the model has no plan: add 'plan' with its tasks")
+    return plan
+
+
+def render_plan(kind: str, project: Project, title: str | None = None) -> tuple[str, list[str]]:
+    """SVG and layout warnings of a Gantt chart or of the work breakdown structure of the plan."""
+    plan = plan_of(project)
+    if kind == "gantt":
+        from .gantt import render_gantt
+
+        return render_gantt(plan, title, project.language)
+    from .wbs import render_wbs
+
+    return render_wbs(plan, title or project.name or None)
 
 
 def check_diagrams(project: Project) -> list[Issue]:
