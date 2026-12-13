@@ -28,7 +28,7 @@ DEFAULT: dict = {
     "cover": {"enabled": "auto", "logo": None},   # auto: built-in cover unless a template is used
     "toc": False,
     # A deck reads language, fonts.body, colors and this section; a document ignores it.
-    "slides": {"size": "16:9", "font_size": 20, "min_font_size": 14, "table_font_size": 12, "min_table_font_size": 10},
+    "slides": {"size": "16:9", "font_size": 20, "min_font_size": 14, "table_font_size": 16, "min_table_font_size": 10},
 }
 
 

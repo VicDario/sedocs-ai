@@ -9,16 +9,22 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import docx
 import yaml
+from PIL import Image, UnidentifiedImageError
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
+from pptx.oxml.ns import qn
 from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches, Pt
 
-from .document import INLINE, BuildError, _Builder
-from .svg import drawn_width
+from . import citations
+from .document import INLINE, MODEL_BLOCKS, BuildError, _Builder
+from .raster import RenderError
+from .svg import CHAR_W, CHAR_W_BOLD, drawn_width
+from .usecase import DiagramError
 
 SIZES = {"16:9": (13.333, 7.5), "4:3": (10.0, 7.5)}        # inches
 MARGIN = 0.6                    # left and right of every slide, inches
@@ -29,7 +35,15 @@ BODY_BOTTOM_GAP = 0.75          # from the bottom of the body to the bottom of t
 LINE = 1.2                      # line height, in font sizes
 PARAGRAPH_GAP = 0.45            # space after a paragraph, in font sizes
 SAFETY = 1.06                   # measured widths are for Arial; other fonts and bold run a little wider
-SLIDE_KEYS = ("title", "text", "bullets", "numbered", "notes")
+CELL_PAD_X, CELL_PAD_Y = 0.08, 0.04     # inside every table cell, inches
+CAPTION_H = 0.4                 # under a figure, when it has a caption
+NOTE_H = 0.35                   # under a table, for the line that explains it
+TEXT_SHARE = 0.42               # of the body, for the text that goes left of a figure
+COLUMN_GAP = 0.4
+PICTURES = ("PNG", "JPEG", "GIF", "BMP", "TIFF")
+PLAIN_TABLE_STYLE = "{5940675A-B579-460E-94D1-54222C63F5DA}"    # no style, table grid: every colour is set here
+TABLE_BLOCKS = ("table",) + MODEL_BLOCKS
+SLIDE_KEYS = ("title", "text", "bullets", "numbered", "figure") + TABLE_BLOCKS + ("notes",)
 LAYOUT_COVER, LAYOUT_CONTENT, LAYOUT_TITLE_ONLY = 0, 1, 5
 
 
@@ -43,12 +57,31 @@ class DeckReport:
 
 
 class _Source(_Builder):
-    """The document builder as the source of a deck: its model, profile, language and cover data."""
+    """The document builder as the source of a deck: its model, profile, language, cover data, diagrams and
+    table blocks. A table block records its tables here instead of writing them into a Word document."""
     KIND = "deck"
     REQUIRED = ("title", "responsible", "date")
 
     def __init__(self, spec: dict, base_dir: Path, output: Path):
         super().__init__({key: spec[key] for key in ("deck", "model", "profile") if key in spec}, base_dir, output)
+        self.doc = docx.Document()      # takes the paragraphs a block writes around its tables; never saved
+        self.usable = Inches(10)        # only the proportions of the column widths are read
+        self.tables: list[dict] = []
+        self._title = ""
+
+    def _captioned(self, kind: str, title: str, source, draw) -> None:
+        self._title = title
+        draw(keep_with_caption=False)
+
+    def _table(self, columns: list[str], rows: list[list], widths=None, center=(), label_cols=()) -> None:
+        columns = [str(c) for c in columns]
+        rows = [[("" if cell is None else str(cell)) for cell in row] for row in rows]
+        for row in rows:
+            if len(row) != len(columns):
+                raise BuildError(f"table '{', '.join(columns)}': a row has {len(row)} cells for {len(columns)} columns")
+        shares = self._widths(columns, rows, widths)
+        self.tables.append({"title": self._title, "columns": columns, "rows": rows, "center": tuple(center),
+                            "label_cols": tuple(label_cols), "shares": [share / sum(shares) for share in shares]})
 
 
 def _plain(text: str) -> str:
@@ -57,12 +90,13 @@ def _plain(text: str) -> str:
                    for part in INLINE.split(text))
 
 
-def _line_count(text: str, size: float, width_pt: float) -> int:
+def _line_count(text: str, size: float, width_pt: float, bold: bool = False) -> int:
     """Lines a text takes at a font size in a column of that width, wrapping at spaces."""
     lines, current = 1, 0.0
-    space = drawn_width(" ", size) * SAFETY
+    wider = SAFETY * (CHAR_W_BOLD / CHAR_W if bold else 1.0)
+    space = drawn_width(" ", size) * wider
     for word in _plain(text).split():
-        width = drawn_width(word, size) * SAFETY
+        width = drawn_width(word, size) * wider
         if current and current + space + width > width_pt:
             lines, current = lines + 1, width
         else:
@@ -80,6 +114,7 @@ class _Deck:
         self.font = str(self.profile["fonts"]["body"])
         self.sizes = self.profile["slides"]
         self.width, self.height = SIZES[self.sizes["size"]]
+        self.body = (MARGIN, BODY_TOP, self.width - 2 * MARGIN, self.height - BODY_TOP - BODY_BOTTOM_GAP)
         self.entries = spec.get("slides")
         if not isinstance(self.entries, list):
             raise BuildError("'slides' must be a list of slides" if self.entries else "the deck has no 'slides'")
@@ -106,6 +141,7 @@ class _Deck:
         except OSError as exc:
             raise BuildError(f"cannot write {self.report.output}: {exc.strerror or exc}") from exc
         self.report.slides = len(self.prs.slides)
+        self.report.figures, self.report.tables = self.source.counters["figure"], self.source.counters["table"]
         return self.report
 
     def _fail(self, message: str) -> BuildError:
@@ -168,6 +204,8 @@ class _Deck:
                anchor=MSO_ANCHOR.BOTTOM):
         title = slide.shapes.title
         self._place(title, MARGIN, top, self.width - 2 * MARGIN, height)
+        while size > 20 and _line_count(text, size, (self.width - 2 * MARGIN) * 72, bold=True) > 2:
+            size -= 2                           # a long title is set smaller rather than pushed off the slide
         frame = self._frame(title, anchor)
         self._line(frame, text, size, color, bold=True, first=True)
         return title
@@ -230,12 +268,27 @@ class _Deck:
 
     def _content(self, heading: str, entry: dict):
         items = self._items(entry)
+        blocks = [key for key in entry if key in TABLE_BLOCKS]
+        if blocks and "figure" in entry:
+            raise self._fail("a slide holds one figure or one table, not both")
+        if len(blocks) > 1:
+            raise self._fail(f"a slide holds one table, found {', '.join(blocks)}")
+        if blocks:
+            if items:
+                raise self._fail("a slide with a table holds only the table; put the text on the slide before it")
+            return self._table_slides(heading, blocks[0], entry[blocks[0]])
+        if "figure" in entry:
+            return self._figure_slide(heading, entry["figure"], items)
         if not items:
-            raise self._fail("the slide has no content: give it 'text', 'bullets' or 'numbered'")
-        slide = self.prs.slides.add_slide(self.prs.slide_layouts[LAYOUT_CONTENT])
+            raise self._fail("the slide has no content: give it text, a list, a figure or a table")
+        slide = self._new_slide(heading, LAYOUT_CONTENT)
+        self._body(slide.placeholders[1], items, *self.body)
+        return slide
+
+    def _new_slide(self, heading: str, layout: int):
+        slide = self.prs.slides.add_slide(self.prs.slide_layouts[layout])
         self._title(slide, heading, 28, TITLE_TOP, TITLE_H)
         self._bar(slide, "Rule", MARGIN, TITLE_TOP + TITLE_H + 0.08, 1.2, 0.05)
-        self._body(slide.placeholders[1], items, MARGIN, BODY_TOP, self.width - 2 * MARGIN, self.height - BODY_TOP - BODY_BOTTOM_GAP)
         self._footer(slide)
         return slide
 
@@ -265,6 +318,183 @@ class _Deck:
         number.append(look)
         number.append(shown)
         paragraph._p.append(number)
+
+    # ------------------------------------------------------------------ figures
+    def _figure_slide(self, heading: str, value, items):
+        if isinstance(value, str):
+            value = {"path": value}
+        if not isinstance(value, dict) or not (value.get("path") or value.get("diagram")):
+            raise self._fail("a figure needs 'path' or 'diagram'")
+        unknown = sorted(str(key) for key in set(value) - {"path", "diagram", "caption"})
+        if unknown:
+            raise self._fail(f"unknown figure key(s) {', '.join(unknown)} (known: path, diagram, caption)")
+        if value.get("diagram"):
+            image = self._diagram(value["diagram"], heading)
+        else:
+            image = (self.source.base_dir / str(value["path"])).resolve()
+            if not image.is_file():
+                raise self._fail(f"file not found: {image}")
+        try:
+            with Image.open(image) as opened:
+                (pixels_w, pixels_h), kind = opened.size, opened.format
+        except (UnidentifiedImageError, OSError, ValueError):
+            kind = None
+        if kind not in PICTURES:
+            raise self._fail(f"{image.name} is not a picture PowerPoint can hold (use PNG or JPEG)")
+        self.source.counters["figure"] += 1
+        slide = self._new_slide(heading, LAYOUT_CONTENT if items else LAYOUT_TITLE_ONLY)
+        left, top, width, height = self.body
+        if items:                               # text left, figure right
+            column = width * TEXT_SHARE
+            self._body(slide.placeholders[1], items, left, top, column, height)
+            left, width = left + column + COLUMN_GAP, width - column - COLUMN_GAP
+        caption = str(value.get("caption") or "")
+        room = height - (CAPTION_H if caption else 0.0)
+        scale = min(width / pixels_w, room / pixels_h)
+        drawn_w, drawn_h = pixels_w * scale, pixels_h * scale
+        x, y = left + (width - drawn_w) / 2, top if items else top + (room - drawn_h) / 2
+        picture = slide.shapes.add_picture(str(image), Inches(x), Inches(y), Inches(drawn_w), Inches(drawn_h))
+        picture.name = "Figure"
+        picture._element.xpath(".//p:cNvPr")[0].set("descr", _plain(caption or heading))     # read by screen readers
+        if caption:
+            _, frame = self._box(slide, "Caption", left, y + drawn_h + 0.08, width, CAPTION_H - 0.08)
+            self._line(frame, caption, 12, "muted", first=True, align=PP_ALIGN.CENTER)
+        return slide
+
+    def _diagram(self, ref, heading: str) -> Path:
+        """PNG of a diagram of the model, with its problems and warnings named by the slide."""
+        source, named = self.source, f"figure '{heading}': "
+        seen = len(source.report.warnings)
+        try:
+            image, _ = source._render_diagram(ref, heading)
+        except (BuildError, DiagramError, RenderError) as exc:
+            raise self._fail(str(exc).removeprefix(named)) from exc
+        except (TypeError, ValueError) as exc:
+            raise self._fail(f"a value has the wrong type ({exc})") from exc
+        self.report.warnings += [f"{self.where}: {warning.removeprefix(named)}" for warning in source.report.warnings[seen:]]
+        return image
+
+    # ------------------------------------------------------------------ tables
+    def _table_slides(self, heading: str, kind: str, value):
+        """The slides of a table block: one table after another, each continued on as many slides as it needs."""
+        source = self.source
+        if kind == "table":
+            if not isinstance(value, dict) or not value.get("columns") or not isinstance(value.get("rows"), list):
+                raise self._fail("a table needs 'columns' and 'rows'")
+            unknown = sorted(str(key) for key in set(value) - {"columns", "rows", "widths", "center"})
+            if unknown:
+                raise self._fail(f"unknown table key(s) {', '.join(unknown)} (known: columns, rows, widths, center)")
+            if not isinstance(value["columns"], list) or not all(isinstance(row, list) for row in value["rows"]):
+                raise self._fail("'columns' is a list of headings and every row is a list of cells")
+        elif source.project is None:
+            raise self._fail(f"block '{kind}' needs a project model; set 'model:' in the spec")
+        source.tables, source._title, source._where = [], "", self.where
+        seen = len(source.report.warnings)
+        try:
+            if kind == "table":
+                source._table(value["columns"], value["rows"], widths=value.get("widths"),
+                              center=tuple(value.get("center") or ()))
+            else:
+                getattr(source, "_b_" + kind)(value)
+        except (BuildError, DiagramError, RenderError, citations.CitationError) as exc:
+            raise self._fail(str(exc)) from exc
+        except (TypeError, ValueError, ArithmeticError) as exc:     # a value of the wrong kind, such as text for a width
+            raise self._fail(f"a value has the wrong type ({exc})") from exc
+        if not source.tables:                   # the document leaves the table out with a warning; a slide cannot be empty
+            causes = [w.removeprefix(f"{self.where}: ").removesuffix("; no table was written") for w in source.report.warnings[seen:]]
+            raise self._fail(causes[0] if causes else f"block '{kind}' has no table to show")
+        note = source._label("raci_legend") if kind == "responsibility_matrix" else ""
+        left, top, width, height = self.body
+        room = height - (NOTE_H if note else 0.0)
+        first = None
+        for table in source.tables:
+            title = str(table["title"]) if len(source.tables) > 1 and table["title"] else heading
+            size, head, pages = self._paged(table, width, room)
+            for number, page in enumerate(pages, 1):
+                slide = self._new_slide(f"{title} ({number}/{len(pages)})" if len(pages) > 1 else title, LAYOUT_TITLE_ONLY)
+                used = self._draw_table(slide, table, size, head, page, left, top, width)
+                first = first or slide
+            if note:
+                _, frame = self._box(slide, "Table note", left, top + used + 0.08, width, NOTE_H - 0.08)
+                self._line(frame, note, 11, "muted", first=True)
+            source.counters["table"] += 1
+        return first
+
+    def _row_height(self, cells: list[str], widths: list[float], size: float, bold=()) -> float:
+        """Height of a table row in inches: its tallest cell."""
+        tallest = max(sum(_line_count(line, size, (width - 2 * CELL_PAD_X) * 72, bold=bold is True or index in bold)
+                          for line in text.split("\n"))
+                      for index, (text, width) in enumerate(zip(cells, widths)))
+        return tallest * size * LINE / 72 + 2 * CELL_PAD_Y
+
+    def _paged(self, table: dict, width: float, height: float) -> tuple[float, float, list[list[tuple[list[str], float]]]]:
+        """Font size of a table, the height of its header, and its rows with their heights split into slides.
+        The text shrinks before the table is split."""
+        widths = [share * width for share in table["shares"]]
+        has_header = any(table["columns"])
+        size, smallest = float(self.sizes["table_font_size"]), float(self.sizes["min_table_font_size"])
+        while True:
+            head = self._row_height(table["columns"], widths, size, bold=True) if has_header else 0.0
+            heights = [self._row_height(row, widths, size, table["label_cols"]) for row in table["rows"]]
+            if head + sum(heights) <= height or size <= smallest:
+                break
+            size = max(smallest, size - 1)
+        if any(head + tall > height for tall in heights):
+            self.report.warnings.append(f"{self.where}: a row of the table is taller than the slide; shorten its text")
+        pages, current, used = [], [], head
+        for row, tall in zip(table["rows"], heights):
+            if current and used + tall > height:
+                pages.append(current)
+                current, used = [], head
+            current.append((row, tall))
+            used += tall
+        pages.append(current)
+        return size, head, pages
+
+    def _draw_table(self, slide, table: dict, size: float, head: float, page, left: float, top: float, width: float) -> float:
+        """Draw one slide's share of a table and return its height in inches."""
+        lines = ([(table["columns"], head, True)] if any(table["columns"]) else []) + [(row, tall, False) for row, tall in page]
+        height = sum(tall for _, tall, _ in lines)
+        frame = slide.shapes.add_table(len(lines), len(table["columns"]), Inches(left), Inches(top), Inches(width), Inches(height))
+        frame.name = "Table"
+        drawn = frame.table
+        drawn.first_row, drawn.horz_banding = lines[0][2], False
+        frame._element.graphic.graphicData.tbl.tblPr.find(qn("a:tableStyleId")).text = PLAIN_TABLE_STYLE
+        widths = [int(Inches(width) * share) for share in table["shares"]]
+        widths[-1] += Inches(width) - sum(widths)
+        for column, wide in zip(drawn.columns, widths):
+            column.width = wide
+        for number, (cells, tall, header) in enumerate(lines):
+            drawn.rows[number].height = Inches(tall)
+            for index, text in enumerate(cells):
+                label = not header and index in table["label_cols"]
+                self._cell(drawn.cell(number, index), text, size, header, label, header or index in table["center"])
+        return height
+
+    def _cell(self, cell, text: str, size: float, header: bool, label: bool, centered: bool) -> None:
+        cell.margin_left = cell.margin_right = Inches(CELL_PAD_X)
+        cell.margin_top = cell.margin_bottom = Inches(CELL_PAD_Y)
+        cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+        cell.fill.solid()
+        cell.fill.fore_color.rgb = (self._color("accent") if header else self._color("label_fill") if label
+                                    else RGBColor(0xFF, 0xFF, 0xFF))
+        properties = cell._tc.get_or_add_tcPr()
+        for position, side in enumerate(("a:lnL", "a:lnR", "a:lnT", "a:lnB")):      # the four borders go before the fill
+            line = OxmlElement(side)
+            line.set("w", str(Pt(0.75)))
+            fill = OxmlElement("a:solidFill")
+            color = OxmlElement("a:srgbClr")
+            color.set("val", str(self.colors["border"]))
+            fill.append(color)
+            line.append(fill)
+            properties.insert(position, line)
+        frame = cell.text_frame
+        frame.word_wrap = True
+        for number, line in enumerate(text.split("\n")):
+            paragraph = self._line(frame, line, size, "header_text" if header else "accent", bold=header or label,
+                                   first=number == 0, align=PP_ALIGN.CENTER if centered else PP_ALIGN.LEFT)
+            if not line:                        # an empty cell keeps the size of the table, not the default one
+                paragraph._p.get_or_add_endParaRPr().set("sz", str(int(size * 100)))
 
     # ------------------------------------------------------------------ text
     def _items(self, entry: dict) -> list[tuple[int, str, str]]:

@@ -251,7 +251,7 @@ def test_build_reports_what_does_not_fit_and_still_writes_the_deck(tmp_path, cap
 def test_build_of_a_deck_that_cannot_be_built_ends_with_one_error_line(tmp_path, capsys):
     assert main(["build", str(write_spec(tmp_path, slides=[{"title": "T"}]))]) == 1
     captured = capsys.readouterr()
-    assert captured.out == "" and captured.err.strip() == "error: slide 2 'T': the slide has no content: give it 'text', 'bullets' or 'numbered'"
+    assert captured.out == "" and captured.err.strip() == "error: slide 2 'T': the slide has no content: give it text, a list, a figure or a table"
 
 
 def test_build_still_writes_a_document_for_a_spec_with_sections(tmp_path, capsys):
