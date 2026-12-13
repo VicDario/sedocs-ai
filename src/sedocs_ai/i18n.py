@@ -154,6 +154,11 @@ _MONTHS = {
            "octubre", "noviembre", "diciembre"],
 }
 
+_MONTHS_SHORT = {
+    "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+    "es": ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"],
+}
+
 
 def language(code: str | None) -> str:
     """'en', 'es' or a locale such as 'es-CL'; anything else is an error rather than a guess."""
@@ -179,6 +184,11 @@ def format_date(value, lang: str) -> str:
     if language(lang) == "es":
         return f"{value.day} de {month} de {value.year}"
     return f"{month} {value.day}, {value.year}"
+
+
+def month_names(lang: str, short: bool = False) -> list[str]:
+    """The twelve month names of a language, January first; `short` gives the three-letter forms."""
+    return list((_MONTHS_SHORT if short else _MONTHS)[language(lang)])
 
 
 def ordinal_edition(edition, lang: str) -> str:
