@@ -45,7 +45,7 @@ A block is plain text (a paragraph) or a mapping with one key.
 | `data_dictionary` | Id of an `er` diagram of the model, or `{diagram, entities: [...], title, source}`; one table per entity with attribute, type, key, required and description |
 | `test_case_table` | Title text, or `{title, source, use_case, module, level, priority}`; one row per test case of the model, filtered by the last four |
 | `test_case_card` | Id of a test case, or `{id, title, source}`; one table with its fields and numbered steps |
-| `test_case_cards` | Nothing, or `{use_case, module, level, priority, source}`; one card per test case |
+| `test_case_cards` | Nothing, the id of a use case, or `{use_case, module, level, priority, source}`; one card per test case |
 | `test_coverage_table` | Title text, or `{title, source, scope}`; each requirement (or each use case with `scope: use_cases`) against the test cases that cover it |
 
 `diagram` is the id of an entry under `diagrams` in the model, or inline: `{type: usecase, module: M1, use_cases: [...], title: ..., positions: {...}, show_ids: true, neighbors: false}` or `{type: context, title: ...}`. An activity, state, sequence, class or er diagram is normally named by its id; written inline it takes `type` and the same content as its entry in the model.

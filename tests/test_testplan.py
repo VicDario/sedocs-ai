@@ -153,7 +153,16 @@ def test_a_complete_set_of_test_cases_ends_without_issues(example_data):
 
 
 def test_a_model_without_test_cases_gets_no_test_warnings(example_data):
+    example_data.pop("test_cases")                                   # the example has them; this model has none
     assert not codes(validate(Project(example_data))) & TEST_CODES
+
+
+def test_two_test_cases_without_an_id_are_told_apart_by_their_position(example_data):
+    nameless = case(id=None, use_case="UC-9.99")
+    messages = [i.message for i in issues_of(example_data, case(id="TC-01"), nameless, dict(nameless), level="error")]
+    assert "test case number 2 names use case 'UC-9.99', which is not defined" in messages
+    assert "test case number 3 names use case 'UC-9.99', which is not defined" in messages
+    assert not any("'number" in message for message in messages)
 
 
 def test_a_test_case_without_use_case_and_requirements_is_untraced(example_data):
@@ -284,6 +293,9 @@ def test_a_filter_that_selects_nothing_writes_no_table_and_warns(tmp_path, examp
     report = _build(tmp_path, example_data, [{"test_case_table": {"use_case": "UC-2.03"}}])
     assert report.tables == 0 and _tables(report.output) == []
     assert report.warnings == ["section 'Cases', block 'test_case_table': no test case matches the filter; no table was written"]
+    report = _build(tmp_path, example_data, [{"test_case_table": "Cases"}], cases=[])
+    assert report.tables == 0
+    assert report.warnings == ["section 'Cases', block 'test_case_table': the model has no test cases; no table was written"]
     report = _build(tmp_path, example_data, [{"test_case_cards": {"level": "unit"}}])
     assert report.tables == 0 and len(report.warnings) == 1 and "block 'test_case_cards'" in report.warnings[0]
 
@@ -368,7 +380,7 @@ def test_the_blocks_follow_the_language_of_the_document(tmp_path, example_data):
 @pytest.mark.parametrize("block, message", [
     ({"test_case_card": "TC-404"}, "test case 'TC-404' is not defined in the model"),
     ({"test_case_card": {"id": "TC-01", "colour": "blue"}}, "unknown option(s) colour"),
-    ({"test_case_card": {"title": "No id"}}, "test case 'None' is not defined in the model"),
+    ({"test_case_card": {"title": "No id"}}, "the id of a test case is required"),
     ({"test_case_table": {"use_case": "UC-9.99"}}, "use case 'UC-9.99' is not defined in the model"),
     ({"test_case_table": {"module": "M9"}}, "module 'M9' is not defined in the model"),
     ({"test_case_table": {"level": "smoke"}}, "unknown level 'smoke' (use unit, integration, system or acceptance)"),
