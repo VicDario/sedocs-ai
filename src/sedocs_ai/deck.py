@@ -6,6 +6,9 @@ not depend on a template; colours and font come from the profile.
 """
 from __future__ import annotations
 
+import datetime as _dt
+import math
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -84,6 +87,11 @@ class _Source(_Builder):
                             "label_cols": tuple(label_cols), "shares": [share / sum(shares) for share in shares]})
 
 
+def _is_text(value) -> bool:
+    """Whether a value of the spec can be written as text: not a list, a mapping, a truth value or nothing."""
+    return isinstance(value, (str, int, float, _dt.date)) and not isinstance(value, bool)
+
+
 def _plain(text: str) -> str:
     """Text without its bold and italic marks."""
     return "".join(part[2:-2] if part.startswith("**") else part[1:-1] if part.startswith("*") and len(part) > 2 else part
@@ -129,7 +137,10 @@ class _Deck:
         self._cover()
         for entry in self.entries:
             self.where = f"slide {len(self.prs.slides) + 1}"
-            self._slide(entry)
+            try:
+                self._slide(entry)
+            except (TypeError, ValueError, ArithmeticError) as exc:     # a value of a kind no check foresaw
+                raise self._fail(f"a value has the wrong type ({exc})") from exc
         properties = self.prs.core_properties
         properties.title = self.meta["title"]
         properties.author = ", ".join(name for name, _ in self.meta["people"])
@@ -247,6 +258,10 @@ class _Deck:
         if not heading or not isinstance(heading, (str, int, float)):
             raise self._fail("a slide needs 'title', or 'section' for a divider")
         self.where += f" '{heading}'"
+        notes = entry.get("notes") or []
+        notes = notes if isinstance(notes, list) else [notes]
+        if not all(_is_text(note) for note in notes):
+            raise self._fail("'notes' is text or a list of paragraphs")
         if "section" in entry:
             if set(entry) - {"section", "notes"}:
                 raise self._fail("a divider takes only 'section' and 'notes'")
@@ -256,9 +271,8 @@ class _Deck:
             if unknown:
                 raise self._fail(f"unknown key(s) {', '.join(unknown)} (known: {', '.join(SLIDE_KEYS)}, section)")
             slide = self._content(str(heading), entry)
-        notes = entry.get("notes")
         if notes:
-            slide.notes_slide.notes_text_frame.text = "\n".join(str(n) for n in notes) if isinstance(notes, list) else str(notes)
+            slide.notes_slide.notes_text_frame.text = "\n".join(str(note) for note in notes)
 
     def _divider(self, heading: str):
         slide = self.prs.slides.add_slide(self.prs.slide_layouts[LAYOUT_TITLE_ONLY])
@@ -340,12 +354,22 @@ class _Deck:
         unknown = sorted(str(key) for key in set(value) - {"path", "diagram", "caption"})
         if unknown:
             raise self._fail(f"unknown figure key(s) {', '.join(unknown)} (known: path, diagram, caption)")
+        if value.get("path") and value.get("diagram"):
+            raise self._fail("a figure takes 'path' or 'diagram', not both")
+        caption = value.get("caption") or ""
+        if not _is_text(caption):
+            raise self._fail("the caption of a figure is text")
         if value.get("diagram"):
             image = self._diagram(value["diagram"], heading)
         else:
-            image = (self.source.base_dir / str(value["path"])).resolve()
-            if not image.is_file():
+            image = self.source.base_dir / str(value["path"])
+            try:
+                found = image.is_file()
+            except OSError:                     # a name the file system cannot hold
+                found = False
+            if not found:
                 raise self._fail(f"file not found: {image}")
+            image = image.resolve()
         try:
             with Image.open(image) as opened:
                 (pixels_w, pixels_h), kind = opened.size, opened.format
@@ -360,14 +384,15 @@ class _Deck:
             column = width * TEXT_SHARE
             self._body(slide.placeholders[1], items, left, top, column, height)
             left, width = left + column + COLUMN_GAP, width - column - COLUMN_GAP
-        caption = str(value.get("caption") or "")
+        caption = str(caption)
         room = height - (CAPTION_H if caption else 0.0)
         scale = min(width / pixels_w, room / pixels_h)
         drawn_w, drawn_h = pixels_w * scale, pixels_h * scale
         x, y = left + (width - drawn_w) / 2, top if items else top + (room - drawn_h) / 2
         picture = slide.shapes.add_picture(str(image), Inches(x), Inches(y), Inches(drawn_w), Inches(drawn_h))
         picture.name = "Figure"
-        picture._element.xpath(".//p:cNvPr")[0].set("descr", _plain(caption or heading))     # read by screen readers
+        described = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", _plain(caption or heading))   # XML holds no control characters
+        picture._element.xpath(".//p:cNvPr")[0].set("descr", described)                     # read by screen readers
         if caption:
             _, frame = self._box(slide, "Caption", left, y + drawn_h + 0.08, width, CAPTION_H - 0.08)
             self._line(frame, caption, 12, "muted", first=True, align=PP_ALIGN.CENTER)
@@ -398,6 +423,13 @@ class _Deck:
                 raise self._fail(f"unknown table key(s) {', '.join(unknown)} (known: columns, rows, widths, center)")
             if not isinstance(value["columns"], list) or not all(isinstance(row, list) for row in value["rows"]):
                 raise self._fail("'columns' is a list of headings and every row is a list of cells")
+            count, widths, center = len(value["columns"]), value.get("widths"), value.get("center") or []
+            if widths is not None and not (isinstance(widths, list) and len(widths) == count and all(
+                    isinstance(w, (int, float)) and not isinstance(w, bool) and math.isfinite(w) and w > 0 for w in widths)):
+                raise self._fail("'widths' is one positive number per column")
+            if not isinstance(center, list) or not all(
+                    isinstance(c, int) and not isinstance(c, bool) and 0 <= c < count for c in center):
+                raise self._fail(f"'center' lists column numbers from 0 to {count - 1}")
         elif source.project is None:
             raise self._fail(f"block '{kind}' needs a project model; set 'model:' in the spec")
         source.tables, source._title, source._where = [], "", self.where
@@ -514,6 +546,8 @@ class _Deck:
         items: list[tuple[int, str, str]] = []
         text = entry.get("text")
         for paragraph in (text if isinstance(text, list) else [text] if text else []):
+            if not _is_text(paragraph):
+                raise self._fail("'text' is a paragraph or a list of paragraphs")
             items.append((0, str(paragraph), "none"))
         if entry.get("bullets") is not None and entry.get("numbered") is not None:
             raise self._fail("use 'bullets' or 'numbered', not both")
@@ -530,8 +564,11 @@ class _Deck:
                         raise self._fail(f"{shape}, found {item!r}")
                     (head, children), = item.items()
                     items.append((0, str(head), mark))
-                    items += [(1, str(child), "bullet") for child in children]
-                elif isinstance(item, (str, int, float)) and not isinstance(item, bool):
+                    for child in children:
+                        if not _is_text(child):
+                            raise self._fail(f"a list has one level of sub-items, found {child!r}")
+                        items.append((1, str(child), "bullet"))
+                elif _is_text(item):
                     items.append((0, str(item), mark))
                 else:
                     raise self._fail(f"{shape}, found {item!r}")

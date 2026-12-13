@@ -255,3 +255,44 @@ def test_notes_of_a_table_that_continues_go_on_its_first_slide(tmp_path):
                                "table": {"columns": ["Id", "Requirement"], "rows": rows}}])
     assert prs.slides[1].notes_slide.notes_text_frame.text == "Read only the first three."
     assert not any(slide.has_notes_slide for slide in list(prs.slides)[2:])
+
+
+# ---------------------------------------------------------------- values of the wrong shape
+@pytest.mark.parametrize("change, message", [
+    ({"widths": [-1, 2, 3]}, "slide 2 'T': 'widths' is one positive number per column"),
+    ({"widths": [0, 0, 0]}, "slide 2 'T': 'widths' is one positive number per column"),
+    ({"widths": ["a", "b", "c"]}, "slide 2 'T': 'widths' is one positive number per column"),
+    ({"widths": [1, 2]}, "slide 2 'T': 'widths' is one positive number per column"),
+    ({"widths": [1, 2, float("nan")]}, "slide 2 'T': 'widths' is one positive number per column"),
+    ({"center": [5]}, "slide 2 'T': 'center' lists column numbers from 0 to 2"),
+    ({"center": ["Effect"]}, "slide 2 'T': 'center' lists column numbers from 0 to 2"),
+    ({"center": 1}, "slide 2 'T': 'center' lists column numbers from 0 to 2"),
+])
+def test_table_options_of_the_wrong_shape_stop_the_build(change, message, tmp_path):
+    assert message in error(tmp_path, [{"title": "T", "table": {**TABLE, **change}}])
+
+
+@pytest.mark.parametrize("slide, message", [
+    ({"title": "T", "bullets": [{"a": [{"b": ["c"]}]}]}, "slide 2 'T': a list has one level of sub-items, found {'b': ['c']}"),
+    ({"title": "T", "text": {"k": "v"}}, "slide 2 'T': 'text' is a paragraph or a list of paragraphs"),
+    ({"title": "T", "text": ["fine", ["nested"]]}, "slide 2 'T': 'text' is a paragraph or a list of paragraphs"),
+    ({"title": "T", "bullets": ["a"], "notes": {"n": 1}}, "slide 2 'T': 'notes' is text or a list of paragraphs"),
+    ({"section": "T", "notes": [["x"]]}, "slide 2 'T': 'notes' is text or a list of paragraphs"),
+    ({"title": "T", "figure": {"path": "shot.png", "diagram": "UCD-01"}}, "slide 2 'T': a figure takes 'path' or 'diagram', not both"),
+    ({"title": "T", "figure": {"path": "w" * 300 + ".png"}}, "slide 2 'T': file not found:"),
+    ({"title": "T", "figure": {"path": "shot.png", "caption": ["a"]}}, "slide 2 'T': the caption of a figure is text"),
+])
+def test_values_of_the_wrong_shape_stop_the_build(slide, message, tmp_path):
+    image(tmp_path)
+    assert message in error(tmp_path, [slide])
+
+
+def test_a_control_character_in_a_caption_does_not_break_the_deck(tmp_path):
+    report, prs = build(tmp_path, [{"title": "Screen", "figure": {"path": image(tmp_path), "caption": "Booking\x00 screen\x0b"}}])
+    assert report.figures == 1
+    assert pictures(prs.slides[1])[0]._element.xpath(".//p:cNvPr")[0].get("descr") == "Booking screen"
+
+
+def test_notes_given_as_paragraphs_are_kept_as_paragraphs(tmp_path):
+    _, prs = build(tmp_path, [{"title": "T", "bullets": ["a"], "notes": ["First.", "Second."]}])
+    assert [p.text for p in prs.slides[1].notes_slide.notes_text_frame.paragraphs] == ["First.", "Second."]
