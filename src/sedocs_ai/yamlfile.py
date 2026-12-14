@@ -56,8 +56,8 @@ def _count(value, counted: dict[int, int], open_now: set[int]) -> int:
     for item in (value.values() if isinstance(value, dict) else value):
         total += _count(item, counted, open_now)
         if total > MOST_VALUES:
-            raise UnusableYaml(f"the values repeat one another too many times (more than {MOST_VALUES} values "
-                               "once every alias is written out)")
+            raise UnusableYaml(f"the file holds too many values (more than {MOST_VALUES}, counting each use of "
+                               "an alias)")
     open_now.discard(key)
     counted[key] = total
     return total

@@ -27,7 +27,7 @@ sections:
 
 Text holds tabs and line breaks but no other control character (a form feed left by text copied from a PDF, a NUL): the build stops and names where it is, for example `sections[0].content[2]`.
 
-YAML anchors and aliases (`&name`, `*name`) work in every file. A value that contains itself is refused, and so is a file whose aliases stand for more than a million values.
+YAML anchors and aliases (`&name`, `*name`) work in every file. A value that contains itself is refused, and so is a file of more than a million values, counting each use of an alias.
 
 A value that is shown (a cover field, a heading, a paragraph, a list item, a table cell, a column heading, a title) is text, a number or a date; `true`, `false`, a list or a mapping there stops the build with the place of the value. An empty table cell stays empty and an optional cover field left empty is left out. `sources`, `authors`, `sections`, `content`, `bullets`, `numbered`, `columns` and `rows` are lists. A figure file is a picture Word can hold (PNG or JPEG), and `width_in` is 0.01 or more.
 
