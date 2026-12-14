@@ -1,6 +1,7 @@
 """APA 7 citations and references, plus the source list Word uses for its citation fields."""
 from __future__ import annotations
 
+import datetime as _dt
 import re
 import unicodedata
 import uuid
@@ -12,32 +13,79 @@ TYPES = {"book": "Book", "report": "Report", "standard": "Report", "web": "Inter
 B_NS = "http://schemas.openxmlformats.org/officeDocument/2006/bibliography"
 
 
+# The text fields of a source that end up on the page, besides the ones that are checked on their own.
+TEXT_FIELDS = ("type", "organization", "year", "edition", "number", "publisher", "site", "journal", "volume", "issue",
+               "pages", "doi", "url", "cite", "apa")
+TEXTUAL = "text, a number or a date"       # what a value that is written on the page may be
+
+
 class CitationError(Exception):
     pass
+
+
+def is_text(value) -> bool:
+    """Whether a value of a spec can be written as text: text, a number or a date, not true or false."""
+    return isinstance(value, (str, int, float, _dt.date)) and not isinstance(value, bool)
+
+
+def kind_of(value) -> str:
+    """What a value of a spec is, in words, for a message: never the value itself."""
+    if value is None:
+        return "nothing"
+    if isinstance(value, bool):
+        return "true or false"
+    if isinstance(value, (int, float)):
+        return "a number"
+    if isinstance(value, str):
+        return "text"
+    if isinstance(value, _dt.date):
+        return "a date"
+    if isinstance(value, (list, tuple)):
+        return "a list"
+    if isinstance(value, dict):
+        return "a mapping"
+    return "something else"
 
 
 def normalise(source: dict) -> dict:
     """Checked copy of a source with its authors as (family, given) pairs."""
     if not isinstance(source, dict) or not source.get("id"):
         raise CitationError(f"every source needs an 'id': {source!r}")
+    if not is_text(source["id"]):
+        raise CitationError(f"a source 'id' must be {TEXTUAL}, found {kind_of(source['id'])}")
     out = dict(source)
     out["id"] = str(source["id"])
+    for key in TEXT_FIELDS:        # a value that is empty or left out keeps meaning "absent"
+        if source.get(key) and not is_text(source[key]):
+            raise CitationError(f"source '{out['id']}': '{key}' must be {TEXTUAL}, found {kind_of(source[key])}")
     out["type"] = str(source.get("type") or "other")
     if out["type"] not in TYPES:
         raise CitationError(f"source '{out['id']}': unknown type '{out['type']}' (use {', '.join(TYPES)})")
+    listed = source.get("authors") or []
+    if not isinstance(listed, list):
+        raise CitationError(f"source '{out['id']}': 'authors' must be a list, found {kind_of(listed)}")
     authors = []
-    for author in source.get("authors") or []:
+    for number, author in enumerate(listed, 1):
         if isinstance(author, dict):
+            for key in ("family", "given"):
+                if author.get(key) and not is_text(author[key]):
+                    raise CitationError(f"source '{out['id']}': '{key}' of author {number} must be {TEXTUAL}, "
+                                        f"found {kind_of(author[key])}")
             authors.append((str(author.get("family") or "").strip(), str(author.get("given") or "").strip()))
-        else:
+        elif is_text(author):
             family, _, given = str(author).partition(",")
             authors.append((family.strip(), given.strip()))
+        else:
+            raise CitationError(f"source '{out['id']}': author {number} must be text or a mapping with 'family' "
+                                f"and 'given', found {kind_of(author)}")
     out["authors"] = authors
     out["organization"] = str(source.get("organization") or "")
     if not authors and not out["organization"]:
         raise CitationError(f"source '{out['id']}' needs 'authors' or 'organization'")
     if not source.get("title"):
         raise CitationError(f"source '{out['id']}' needs a 'title'")
+    if not is_text(source["title"]):
+        raise CitationError(f"source '{out['id']}': 'title' must be {TEXTUAL}, found {kind_of(source['title'])}")
     out["title"] = str(source["title"]).rstrip(".")
     out["year"] = str(source.get("year") or "n.d.")
     return out

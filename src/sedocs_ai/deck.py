@@ -6,7 +6,6 @@ not depend on a template; colours and font come from the profile.
 """
 from __future__ import annotations
 
-import datetime as _dt
 import math
 import re
 from dataclasses import dataclass, field
@@ -24,6 +23,7 @@ from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches, Pt
 
 from . import citations
+from .citations import is_text as _is_text
 from .document import INLINE, MODEL_BLOCKS, BuildError, _Builder, refuse_unwritable
 from .raster import RenderError
 from .svg import CHAR_W, CHAR_W_BOLD, drawn_width
@@ -65,6 +65,7 @@ class _Source(_Builder):
     table blocks. A table block records its tables here instead of writing them into a Word document."""
     KIND = "deck"
     REQUIRED = ("title", "responsible", "date")
+    COVER_TEXT = _Builder.COVER_TEXT + ("subtitle",)
 
     def __init__(self, spec: dict, base_dir: Path, output: Path):
         super().__init__({key: spec[key] for key in ("deck", "model", "profile") if key in spec}, base_dir, output)
@@ -77,20 +78,18 @@ class _Source(_Builder):
         self._title = title
         draw(keep_with_caption=False)
 
+    def _about_table(self) -> str:
+        return ""                       # the slide names the table
+
     def _table(self, columns: list[str], rows: list[list], widths=None, center=(), label_cols=()) -> None:
         columns = [str(c) for c in columns]
         rows = [[("" if cell is None else str(cell)) for cell in row] for row in rows]
         for row in rows:
             if len(row) != len(columns):
-                raise BuildError(f"table '{', '.join(columns)}': a row has {len(row)} cells for {len(columns)} columns")
+                raise BuildError(f"a row has {len(row)} cells for {len(columns)} columns")   # the slide is named around it
         shares = self._widths(columns, rows, widths)
         self.tables.append({"title": self._title, "columns": columns, "rows": rows, "center": tuple(center),
                             "label_cols": tuple(label_cols), "shares": [share / sum(shares) for share in shares]})
-
-
-def _is_text(value) -> bool:
-    """Whether a value of the spec can be written as text: not a list, a mapping, a truth value or nothing."""
-    return isinstance(value, (str, int, float, _dt.date)) and not isinstance(value, bool)
 
 
 def _plain(text: str) -> str:
@@ -145,8 +144,8 @@ class _Deck:
             except (TypeError, ValueError, ArithmeticError) as exc:     # a value of a kind no check foresaw
                 raise self._fail(f"a value has the wrong type ({exc})") from exc
         properties = self.prs.core_properties
-        properties.title = self.meta["title"]
-        properties.author = ", ".join(name for name, _ in self.meta["people"])
+        properties.title = self.meta["title"][:255]         # a property holds 255 characters; the cover shows the whole title
+        properties.author = ", ".join(name for name, _ in self.meta["people"])[:255]
         properties.last_modified_by = properties.author
         properties.comments = ""
         try:
@@ -439,6 +438,7 @@ class _Deck:
         seen = len(source.report.warnings)
         try:
             if kind == "table":
+                source._check_cells(value["columns"], value["rows"])
                 source._table(value["columns"], value["rows"], widths=value.get("widths"),
                               center=tuple(value.get("center") or ()))
             else:
@@ -509,8 +509,9 @@ class _Deck:
         frame._element.graphic.graphicData.tbl.tblPr.find(qn("a:tableStyleId")).text = PLAIN_TABLE_STYLE
         widths = [int(Inches(width) * share) for share in table["shares"]]
         widths[-1] += Inches(width) - sum(widths)
-        for column, wide in zip(drawn.columns, widths):
-            column.width = wide
+        for grid, wide in zip(drawn._tbl.tblGrid.gridCol_lst, widths):
+            grid.w = wide                       # not column.width: each of those sums every column again
+        frame.width = sum(widths)
         for number, (cells, tall, header) in enumerate(lines):
             drawn.rows[number].height = Inches(tall)
             for index, text in enumerate(cells):

@@ -17,6 +17,7 @@ import docx
 import yaml
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
+from docx.image.image import Image as DocxImage
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.opc.packuri import PackURI
 from docx.opc.part import Part
@@ -25,6 +26,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Inches, Pt, RGBColor, Twips
 
 from . import citations, i18n
+from .citations import TEXTUAL, is_text, kind_of
 from .context import render_context_diagram
 from .diagrams import ENTRY_TYPES, PLAN_TYPES, RENDER_TYPES, find, plan_of, render_entry, render_plan
 from .model import TEST_LEVELS, TEST_PRIORITIES, ModelError, Project, load_project, validate
@@ -49,6 +51,10 @@ class BuildError(Exception):
     """The document cannot be built from the spec as written."""
 
 
+class BlockError(BuildError):
+    """A value of a block that is wrong; the place (section and block, or slide) is added where the block is run."""
+
+
 @dataclass
 class BuildReport:
     output: Path
@@ -56,6 +62,15 @@ class BuildReport:
     figures: int = 0
     cited: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+
+
+def _is_picture(path) -> bool:
+    """Whether Word can hold the file as a picture: its own reader names a format and the picture has a size."""
+    try:
+        image = DocxImage.from_file(str(path))
+        return image.px_width > 0 and image.px_height > 0
+    except Exception:       # an unknown format, a file that ends early, a header that is not one
+        return False
 
 
 def _field_run(paragraph, char_type: str | None = None, instr: str | None = None):
@@ -144,7 +159,10 @@ class _Builder:
                                       or (self.project.language if self.project else "en"))
             self.sources = {}
             tags: dict[str, str] = {}
-            for source in (citations.normalise(raw) for raw in spec.get("sources") or []):
+            listed = spec.get("sources") or []
+            if not isinstance(listed, list):
+                raise BuildError(f"'sources' must be a list of sources, found {kind_of(listed)}")
+            for source in (citations.normalise(raw) for raw in listed):
                 if source["id"] in self.sources:
                     raise BuildError(f"source id '{source['id']}' is used more than once")
                 clash = tags.setdefault(citations.tag(source["id"]), source["id"])
@@ -158,17 +176,32 @@ class _Builder:
         self.counters = {"table": 0, "figure": 0}
         self.numbering: list[int] = []
         self.colors = self.profile["colors"]
+        self._table_title = ""
 
     # ------------------------------------------------------------------ cover data
+    COVER_TEXT = ("title", "project", "organization", "version", "status", "date")   # written on the cover as text
+
+    def _person(self, person, where: str) -> tuple[str, str]:
+        """Name and role of one of the people on the cover, which may be a name or a mapping with both."""
+        if isinstance(person, dict):
+            for key in ("name", "role"):
+                if person.get(key) is not None and not is_text(person[key]):
+                    raise BuildError(f"{where}.{key} must be {TEXTUAL}, found {kind_of(person[key])}")
+            return str(person.get("name") or "").strip(), str(person.get("role") or "").strip()
+        if not is_text(person):
+            raise BuildError(f"{where} must be {TEXTUAL} or a mapping with 'name' and 'role', found {kind_of(person)}")
+        return str(person).strip(), ""
+
     def _cover_data(self, meta: dict) -> dict:
+        for key in self.COVER_TEXT:        # an empty (null) optional field stays absent; anything else must be text
+            if meta.get(key) is not None and not is_text(meta[key]):
+                raise BuildError(f"{self.KIND}.{key} must be {TEXTUAL}, found {kind_of(meta[key])}")
         project = str(meta.get("project") or (self.project.name if self.project else ""))
         people = []
         listed = meta.get("responsible") or []
-        for person in (listed if isinstance(listed, (list, tuple)) else [listed]):   # one person may be given alone
-            if isinstance(person, dict):
-                name, role = str(person.get("name") or "").strip(), str(person.get("role") or "").strip()
-            else:
-                name, role = str(person).strip(), ""
+        for number, person in enumerate(listed if isinstance(listed, (list, tuple)) else [listed]):   # one person may be given alone
+            where = f"{self.KIND}.responsible" + (f"[{number}]" if isinstance(listed, (list, tuple)) else "")
+            name, role = self._person(person, where)
             if name:
                 people.append((name, role))
         given = {"title": meta.get("title"), "project": project, "responsible": people, "date": meta.get("date")}
@@ -190,7 +223,13 @@ class _Builder:
     # ------------------------------------------------------------------ document set-up
     def build(self) -> BuildReport:
         template = self.profile["template"]
-        self.doc = docx.Document(str(template)) if template else docx.Document()
+        try:
+            self.doc = docx.Document(str(template)) if template else docx.Document()
+        except OSError as exc:
+            raise BuildError(f"profile.template: cannot read {Path(template).name}: {exc.strerror or exc}") from exc
+        except Exception as exc:        # whatever the library raises for a file that is not a Word document
+            raise BuildError(f"profile.template: {Path(template).name} is not a Word document that can be used "
+                             "as a template") from exc
         self.body = self.doc.element.body
         first_new = len(self.body) - 1          # everything added from here on is ours
         if not template:
@@ -204,10 +243,12 @@ class _Builder:
         if self.profile["toc"]:
             self._toc()
         sections = self.spec.get("sections") or []
+        if not isinstance(sections, list):
+            raise BuildError(f"'sections' must be a list of sections, found {kind_of(sections)}")
         if not sections:
             raise BuildError("the document has no 'sections'")
-        for item in sections:
-            self._section(item, 1)
+        for number, item in enumerate(sections):
+            self._section(item, 1, f"sections[{number}]")
 
         self._fill_placeholders()
         self._move_to_marker(first_new)
@@ -217,8 +258,8 @@ class _Builder:
         if uncited:
             self.report.warnings.append("sources never cited: " + ", ".join(uncited))
         props = self.doc.core_properties
-        props.title = self.meta["title"]
-        props.author = ", ".join(name for name, _ in self.meta["people"])
+        props.title = self.meta["title"][:255]      # the property holds 255 characters; the cover shows the whole title
+        props.author = ", ".join(name for name, _ in self.meta["people"])[:255]
         props.last_modified_by = props.author
         props.comments = ""
         try:
@@ -331,6 +372,8 @@ class _Builder:
         meta, accent, muted = self.meta, self.colors["accent"], self.colors["muted"]
         logo = self.profile["cover"]["logo"]
         if logo:
+            if not _is_picture(logo):
+                raise BuildError(f"profile.cover.logo: {Path(logo).name} is not a picture Word can hold (use PNG or JPEG)")
             self.doc.add_picture(str(logo), width=Inches(1.6))
         top = self._paragraph(body_format=False)
         top.paragraph_format.space_before = Pt(110 if logo else 170)
@@ -366,28 +409,35 @@ class _Builder:
         self.doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
 
     # ------------------------------------------------------------------ sections and blocks
-    def _section(self, item: dict, level: int) -> None:
+    def _section(self, item: dict, level: int, path: str) -> None:
         if not isinstance(item, dict) or not item.get("heading"):
             raise BuildError(f"every section needs a 'heading': {item!r}")
+        if not is_text(item["heading"]):
+            raise BuildError(f"{path}.heading must be {TEXTUAL}, found {kind_of(item['heading'])}")
         unknown = set(item) - {"heading", "content", "sections", "page_break"}
         if unknown:
             raise BuildError(f"section '{item['heading']}': unknown key(s) {', '.join(sorted(unknown))}")
         if level > len(HEADING_SIZES):
             raise BuildError(f"section '{item['heading']}': sections nest up to three levels")
+        content, children = item.get("content") or [], item.get("sections") or []
+        for key, value, what in (("content", content, "blocks"), ("sections", children, "sections")):
+            if not isinstance(value, list):
+                raise BuildError(f"section '{item['heading']}': '{key}' must be a list of {what}, found {kind_of(value)}")
         if item.get("page_break"):
             self.doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
         self._heading(str(item["heading"]), level)
-        for block in item.get("content") or []:
+        for block in content:
             self._block(block, str(item["heading"]))
-        for child in item.get("sections") or []:
-            self._section(child, level + 1)
+        for number, child in enumerate(children):
+            self._section(child, level + 1, f"{path}.sections[{number}]")
 
     def _block(self, block, where: str) -> None:
         if isinstance(block, str):
             self._paragraph(block)
             return
         if not isinstance(block, dict) or len(block) != 1:
-            raise BuildError(f"section '{where}': every content block is text or a mapping with one key, found {block!r}")
+            found = f"a mapping with {len(block)} keys" if isinstance(block, dict) else kind_of(block)
+            raise BuildError(f"section '{where}': every content block is text or a mapping with one key, found {found}")
         kind, value = next(iter(block.items()))
         if kind not in BLOCKS:
             raise BuildError(f"section '{where}': unknown block '{kind}' (known: {', '.join(BLOCKS)})")
@@ -396,23 +446,42 @@ class _Builder:
         self._where = f"section '{where}', block '{kind}'"
         try:
             getattr(self, "_b_" + kind)(value)
+        except BlockError as exc:
+            raise BuildError(f"{self._where}: {exc}") from exc
         except (DiagramError, RenderError, citations.CitationError) as exc:
             raise BuildError(f"section '{where}', block '{kind}': {exc}") from exc
         except (TypeError, ValueError) as exc:     # a value of the wrong kind, such as text where a number goes
             raise BuildError(f"section '{where}', block '{kind}': a value has the wrong type ({exc})") from exc
 
+    @staticmethod
+    def _text_of(value, what: str) -> None:
+        if not is_text(value):
+            raise BlockError(f"{what} must be {TEXTUAL}, found {kind_of(value)}")
+
+    @staticmethod
+    def _items_of(value, key: str) -> list:
+        """The items of a list block: a list of text, or nothing."""
+        if not value:
+            return []
+        if not isinstance(value, list):
+            raise BlockError(f"'{key}' must be a list, found {kind_of(value)}")
+        for number, item in enumerate(value, 1):
+            _Builder._text_of(item, f"item {number} of '{key}'")
+        return value
+
     def _b_paragraph(self, value) -> None:
+        self._text_of(value, "'paragraph'")
         self._paragraph(str(value))
 
     def _b_bullets(self, value) -> None:
-        for item in value or []:
+        for item in self._items_of(value, "bullets"):
             if self._has_style("List Bullet"):
                 self._paragraph(str(item), style="List Bullet").paragraph_format.space_after = Pt(3)
             else:
                 self._paragraph("• " + str(item)).paragraph_format.space_after = Pt(3)
 
     def _b_numbered(self, value) -> None:
-        for number, item in enumerate(value or [], 1):
+        for number, item in enumerate(self._items_of(value, "numbered"), 1):
             paragraph = self._paragraph(f"{number}. {item}")
             paragraph.paragraph_format.left_indent = Inches(0.3)
             paragraph.paragraph_format.first_line_indent = Inches(-0.3)
@@ -455,6 +524,8 @@ class _Builder:
 
     def _captioned(self, kind: str, title: str, source, draw) -> None:
         """Caption above or below the table or figure, as the profile says, and the source line last."""
+        if source is not None and not isinstance(source, bool) and not is_text(source):
+            raise BlockError(f"'source' must be text, true or false, found {kind_of(source)}")
         above = self.profile["captions"]["position"] == "above"
         if above:
             self._caption(kind, title, keep_next=True)
@@ -470,11 +541,15 @@ class _Builder:
             spacer.paragraph_format.line_spacing = Pt(8)
 
     # ------------------------------------------------------------------ tables
+    def _about_table(self) -> str:
+        """How a message names the table it is about: by its title."""
+        return f"table '{self._table_title}': "
+
     def _widths(self, columns: list[str], rows: list[list[str]], widths) -> list[int]:
         total = int(self.usable / 635)          # EMU to twentieths of a point
         if widths:
             if len(widths) != len(columns):
-                raise BuildError(f"table '{columns}': {len(widths)} widths for {len(columns)} columns")
+                raise BlockError(f"{self._about_table()}{len(widths)} widths for {len(columns)} columns")
             weights = [float(w) for w in widths]
         else:
             weights = []
@@ -491,7 +566,7 @@ class _Builder:
         rows = [[("" if cell is None else str(cell)) for cell in row] for row in rows]
         for row in rows:
             if len(row) != len(columns):
-                raise BuildError(f"table '{', '.join(columns)}': a row has {len(row)} cells for {len(columns)} columns")
+                raise BlockError(f"{self._about_table()}a row has {len(row)} cells for {len(columns)} columns")
         twips = self._widths(columns, rows, widths)
         total = sum(twips)
         size = float(self.profile["tables"]["font_size"])
@@ -551,16 +626,34 @@ class _Builder:
             for paragraph in cell.paragraphs:
                 paragraph.paragraph_format.keep_with_next = True
 
-    def _titled_table(self, title: str, columns, rows, source=None, **options) -> None:
+    def _titled_table(self, title, columns, rows, source=None, **options) -> None:
+        title = self._table_title = str(title)
+
         def draw(keep_with_caption: bool) -> None:
             self._table(columns, rows, **options)
             if keep_with_caption:
                 self._keep_last_row_with_next()
         self._captioned("table", title, source, draw)
 
+    def _check_cells(self, columns, rows) -> None:
+        """The headings of a hand-written table are text and its rows are lists of text; an empty cell is null."""
+        if not isinstance(columns, list):
+            raise BlockError(f"'columns' must be a list of headings, found {kind_of(columns)}")
+        for number, heading in enumerate(columns, 1):
+            self._text_of(heading, f"the heading of column {number}")
+        if rows and not isinstance(rows, list):
+            raise BlockError(f"'rows' must be a list of rows, found {kind_of(rows)}")
+        for number, row in enumerate(rows or [], 1):
+            if not isinstance(row, list):
+                raise BlockError(f"row {number} must be a list of cells, found {kind_of(row)}")
+            for column, cell in enumerate(row, 1):
+                if cell is not None:
+                    self._text_of(cell, f"row {number}, column {column}")
+
     def _b_table(self, value) -> None:
         if not isinstance(value, dict) or not value.get("title") or not value.get("columns"):
             raise BuildError("a table block needs 'title', 'columns' and 'rows'")
+        self._text_of(value["title"], "'title'")
         unknown = set(value) - {"title", "columns", "rows", "widths", "center", "source"}
         if unknown:
             raise BuildError(f"table '{value['title']}': unknown key(s) {', '.join(sorted(unknown))}")
@@ -569,6 +662,7 @@ class _Builder:
                                        and all(isinstance(w, (int, float)) and not isinstance(w, bool)
                                                and math.isfinite(w) and w > 0 for w in widths)):
             raise BuildError(f"{self._where}: 'widths' is one positive number per column")
+        self._check_cells(columns, value.get("rows"))
         self._titled_table(str(value["title"]), columns, value.get("rows") or [], value.get("source"),
                            widths=widths, center=tuple(value.get("center") or ()))
 
@@ -576,6 +670,7 @@ class _Builder:
     def _b_figure(self, value) -> None:
         if not isinstance(value, dict) or not value.get("title") or not (value.get("path") or value.get("diagram")):
             raise BuildError("a figure block needs 'title' and either 'path' or 'diagram'")
+        self._text_of(value["title"], "'title'")
         unknown = set(value) - {"title", "path", "diagram", "width_in", "source"}
         if unknown:
             raise BuildError(f"figure '{value['title']}': unknown key(s) {', '.join(sorted(unknown))}")
@@ -583,12 +678,21 @@ class _Builder:
         if value.get("diagram"):
             image, natural = self._render_diagram(value["diagram"], str(value["title"]))
         else:
-            image = (self.base_dir / str(value["path"])).resolve()
-            if not image.is_file():
+            self._text_of(value["path"], "'path'")
+            image = self.base_dir / str(value["path"])
+            try:
+                image = image.resolve()
+                found = image.is_file()
+            except (OSError, ValueError):       # a name the file system cannot hold
+                found = False
+            if not found:
                 raise BuildError(f"figure '{value['title']}': file not found: {image}")
+            if not _is_picture(image):
+                raise BlockError(f"figure '{value['title']}': {image.name} is not a picture Word can hold (use PNG or JPEG)")
         limits = self.profile["figures"]
-        width = min(float(value.get("width_in") or limits["max_width_in"]), self.usable / 914400)
-        if natural and not value.get("width_in"):      # same text size in every diagram, whatever its extent
+        wanted = self._width_in(value.get("width_in"))
+        width = min(float(wanted or limits["max_width_in"]), self.usable / 914400)
+        if natural and not wanted:      # same text size in every diagram, whatever its extent
             width = min(width, natural)
         if image.suffix.lower() == ".png":
             pixels_w, pixels_h = png_size(image)
@@ -600,6 +704,21 @@ class _Builder:
             picture.alignment = WD_ALIGN_PARAGRAPH.CENTER
             picture.paragraph_format.keep_with_next = keep_with_caption
         self._captioned("figure", str(value["title"]), value.get("source"), draw)
+
+    @staticmethod
+    def _width_in(value):
+        """The width of a figure as the spec gives it: a size in inches that can be drawn, or nothing."""
+        if not value:
+            return value
+        try:
+            if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+                raise ValueError
+            size = float(value)
+        except ValueError:
+            raise BlockError(f"'width_in' must be a number of inches, 0.01 or more, found {kind_of(value)}") from None
+        if not size >= 0.01:
+            raise BlockError(f"'width_in' must be a number of inches, 0.01 or more, found {size:g}")
+        return value
 
     def _render_diagram(self, ref, title: str) -> tuple[Path, float]:
         """PNG of a diagram of the model and its natural width in inches."""
@@ -662,6 +781,8 @@ class _Builder:
             options = dict(value)
         else:
             options = {} if value in (True, None) else {default_key: value}
+        if options.get("title") is not None:
+            self._text_of(options["title"], "'title'")
         unknown = set(options) - set(allowed)
         if unknown:
             raise BuildError(f"{block}: unknown option(s) {', '.join(sorted(unknown))} (known: {', '.join(allowed)})")
