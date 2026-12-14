@@ -11,7 +11,7 @@ from __future__ import annotations
 import importlib
 
 from .model import Issue, Project
-from .usecase import DiagramError
+from .usecase import DiagramError, options_problem
 
 MODEL_TYPES = ("usecase", "context")
 BEHAVIOR_TYPES = ("activity", "state", "sequence")
@@ -90,4 +90,8 @@ def check_diagrams(project: Project) -> list[Issue]:
                 issues.append(Issue("error", "missing-field",
                                     f"{name}: add an 'id', so that a figure or the command line can name it"))
             issues += check_entry(entry, project)
+        elif kind == "usecase":             # saved settings of a use case diagram: the drawing would fail on them
+            problem = options_problem({key: value for key, value in entry.items() if key not in ("id", "type")})
+            if problem:
+                issues.append(Issue("error", "diagram-options", f"{name}: {problem}"))
     return issues

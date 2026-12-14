@@ -25,6 +25,8 @@ sections:
     sections: [...]                      # nested sections, up to three levels
 ```
 
+Text holds tabs and line breaks but no other control character (a form feed left by text copied from a PDF, a NUL): the build stops and names where it is, for example `sections[0].content[2]`.
+
 ## Content blocks
 
 A block is plain text (a paragraph) or a mapping with one key.
@@ -33,7 +35,7 @@ A block is plain text (a paragraph) or a mapping with one key.
 |-------|-------|
 | `paragraph` | Text. Inline marks: `**bold**`, `*italic*`, `{cite:source-id}` or `{cite:a,b}` |
 | `bullets`, `numbered` | List of texts |
-| `table` | `title`, `columns`, `rows`; optional `widths` (relative), `center` (column indexes), `source` |
+| `table` | `title`, `columns`, `rows`; optional `widths` (one positive number per column, relative), `center` (column indexes), `source` |
 | `figure` | `title` plus `path` (image file) or `diagram`; optional `width_in`, `source` |
 | `page_break` | `true` |
 | `references` | `true`, or `{include_uncited: true}`; lists the cited sources in APA 7 order |

@@ -287,10 +287,11 @@ def test_values_of_the_wrong_shape_stop_the_build(slide, message, tmp_path):
     assert message in error(tmp_path, [slide])
 
 
-def test_a_control_character_in_a_caption_does_not_break_the_deck(tmp_path):
-    report, prs = build(tmp_path, [{"title": "Screen", "figure": {"path": image(tmp_path), "caption": "Booking\x00 screen\x0b"}}])
-    assert report.figures == 1
-    assert pictures(prs.slides[1])[0]._element.xpath(".//p:cNvPr")[0].get("descr") == "Booking screen"
+def test_a_control_character_in_a_caption_is_refused_with_its_place(tmp_path):
+    said = error(tmp_path, [{"title": "Screen", "figure": {"path": image(tmp_path), "caption": "Booking\x00 screen\x0b"}}])
+    assert said == (f"{tmp_path / 'deck.yaml'}: the text at slides[0].figure.caption holds U+0000, "
+                    "a character a document cannot hold; remove it")
+    assert not (tmp_path / "out.pptx").exists()
 
 
 def test_notes_given_as_paragraphs_are_kept_as_paragraphs(tmp_path):

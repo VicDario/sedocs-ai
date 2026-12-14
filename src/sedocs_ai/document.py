@@ -8,6 +8,7 @@ citations are Word citation fields backed by the source list of the document.
 from __future__ import annotations
 
 import datetime as _dt
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,6 +31,7 @@ from .model import TEST_LEVELS, TEST_PRIORITIES, ModelError, Project, load_proje
 from .profile import ProfileError, load_profile
 from .raster import RenderError, png_size, svg_to_png
 from .usecase import DiagramError, render_use_case_diagram
+from .yamlfile import parse, unwritable, why_unreadable
 
 INLINE = re.compile(r"(\{cite:[^}]+\}|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)")
 PLACEHOLDERS = ("title", "project", "organization", "responsible", "date", "version", "status")
@@ -562,8 +564,13 @@ class _Builder:
         unknown = set(value) - {"title", "columns", "rows", "widths", "center", "source"}
         if unknown:
             raise BuildError(f"table '{value['title']}': unknown key(s) {', '.join(sorted(unknown))}")
-        self._titled_table(str(value["title"]), value["columns"], value.get("rows") or [], value.get("source"),
-                           widths=value.get("widths"), center=tuple(value.get("center") or ()))
+        widths, columns = value.get("widths"), value["columns"]
+        if widths is not None and not (isinstance(widths, list) and isinstance(columns, list) and len(widths) == len(columns)
+                                       and all(isinstance(w, (int, float)) and not isinstance(w, bool)
+                                               and math.isfinite(w) and w > 0 for w in widths)):
+            raise BuildError(f"{self._where}: 'widths' is one positive number per column")
+        self._titled_table(str(value["title"]), columns, value.get("rows") or [], value.get("source"),
+                           widths=widths, center=tuple(value.get("center") or ()))
 
     # ------------------------------------------------------------------ figures
     def _b_figure(self, value) -> None:
@@ -1049,19 +1056,29 @@ class _Builder:
         self.body.remove(marker)
 
 
+def refuse_unwritable(spec, path: Path) -> None:
+    """Stop when a text of the spec holds a character the file to write cannot hold."""
+    said = unwritable(spec)
+    if said:
+        raise BuildError(f"{path}: {said}")
+
+
 def load_spec(path: str | Path) -> tuple[dict, Path]:
     path = Path(path)
     try:
-        spec = yaml.safe_load(path.read_text(encoding="utf-8"))
+        spec = parse(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise BuildError(f"document spec not found: {path}") from exc
+    except (OSError, UnicodeDecodeError) as exc:
+        raise BuildError(f"cannot read {path}: {why_unreadable(exc)}") from exc
     except yaml.YAMLError as exc:
         raise BuildError(f"{path} is not valid YAML: {exc}") from exc
     if not isinstance(spec, dict):
         raise BuildError(f"{path} must contain a YAML mapping")
-    unknown = set(spec) - {"document", "profile", "model", "sources", "sections"}
+    unknown = sorted(str(key) for key in set(spec) - {"document", "profile", "model", "sources", "sections"})
     if unknown:
-        raise BuildError(f"{path}: unknown top-level key(s) {', '.join(sorted(unknown))}")
+        raise BuildError(f"{path}: unknown top-level key(s) {', '.join(unknown)}")
+    refuse_unwritable(spec, path)
     return spec, path.resolve().parent
 
 

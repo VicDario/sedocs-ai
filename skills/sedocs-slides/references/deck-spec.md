@@ -43,11 +43,11 @@ Every entry of `slides` is a divider (`section`) or a content slide (`title`).
 | `bullets` | A list of points. An item is text, or `text: [sub-points]` for one level of detail. |
 | `numbered` | The same, numbered. A slide has `bullets` or `numbered`, not both. |
 | `figure` | `{path: screen.png}` for a PNG or JPEG file, or `{diagram: ...}` for a diagram of the model; optional `caption`. |
-| `table` | `{columns: [...], rows: [[...], ...]}`; optional `widths` (relative) and `center` (column numbers from 0). |
+| `table` | `{columns: [...], rows: [[...], ...]}`; optional `widths` (one positive number per column, relative) and `center` (column numbers from 0). |
 | a model table | One of the blocks below, with the options it has in a document. |
 | `notes` | Speaker notes: text or a list of paragraphs. They are not shown on the slide. |
 
-`**bold**` and `*italic*` work in every text. Citations (`{cite:...}`) are not supported in a deck: write the reference as text.
+`**bold**` and `*italic*` work in every text. Citations (`{cite:...}`) are not supported in a deck: write the reference as text. Text holds tabs and line breaks but no other control character (a form feed left by text copied from a PDF, a NUL): the build stops and names where it is, for example `slides[3].bullets[0]`.
 
 A slide holds one figure or one table. Text and a list go with a figure, on its left. A slide with a table holds only the table.
 
