@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 from pathlib import Path
 
 import yaml
@@ -39,17 +40,104 @@ class ProfileError(Exception):
     pass
 
 
+# Ranges of the numeric settings: (lowest, highest, what it is). The highest value is a size nobody would print; it also
+# keeps the loops that fit text into a slide bounded. A size is a size in points, anything else a plain number.
+SIZE, NUMBER = "a size in points", "a number"
+RANGES = {
+    ("page", "margin_cm"): (0, 10, NUMBER),
+    ("fonts", "size"): (4, 72, SIZE),
+    ("paragraph", "line_spacing"): (0.5, 5, NUMBER),
+    ("paragraph", "space_after"): (0, 200, NUMBER),
+    ("captions", "size"): (4, 72, SIZE),
+    ("tables", "font_size"): (4, 72, SIZE),
+    ("tables", "wide_percent"): (0, 100, NUMBER),
+    ("figures", "max_width_in"): (0.1, 100, NUMBER),
+    ("figures", "max_height_in"): (0.1, 100, NUMBER),
+    ("slides", "font_size"): (6, 120, SIZE),
+    ("slides", "min_font_size"): (6, 120, SIZE),
+    ("slides", "table_font_size"): (6, 120, SIZE),
+    ("slides", "min_table_font_size"): (6, 120, SIZE),
+}
+COLORS = ("accent", "header_text", "label_fill", "border", "muted")
+TEXTS = (("name",), ("language",), ("content_marker",), ("template",), ("cover", "logo"))
+SWITCHES = (("headings", "numbered"), ("captions", "source_line"), ("tables", "justify_wide"),
+            ("citations", "word_fields"), ("toc",))
+HEX_COLOR = re.compile(r"#?([0-9A-Fa-f]{6})")
+
+
+def _found(value) -> str:
+    """What a wrong value was, for a message: text and numbers as written, anything else by its kind."""
+    if isinstance(value, bool):
+        return "true or false"
+    if value is None:
+        return "nothing"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, str):
+        text = value if len(value) <= 40 else value[:37] + "..."
+        return f"'{text}'" if text.isprintable() else "text with a character that cannot be shown"
+    if isinstance(value, dict):
+        return "a mapping"
+    if isinstance(value, (list, tuple)):
+        return "a list"
+    return "a value of another kind"
+
+
+def _usable_number(value, low, high) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    if isinstance(value, float) and not math.isfinite(value):
+        return False
+    return low <= value <= high
+
+
+def _check_values(profile: dict) -> None:
+    """Every setting of DEFAULT has the kind of value the builders need; the colours are normalised."""
+    for (section, key), (low, high, what) in RANGES.items():
+        value = profile[section][key]
+        if not _usable_number(value, low, high):
+            raise ProfileError(f"{section}.{key} must be {what}, {low} or more and {high} at most, found: {_found(value)}")
+    for key in COLORS:
+        value = profile["colors"][key]
+        found = HEX_COLOR.fullmatch(value) if isinstance(value, str) else None
+        if not found:
+            raise ProfileError(f"colors.{key} must be six hexadecimal digits such as 374151 "
+                               f"(a leading # is accepted, a number must be written in quotes), found: {_found(value)}")
+        profile["colors"][key] = found.group(1)
+    body = profile["fonts"]["body"]
+    if not isinstance(body, str) or not body.strip():
+        raise ProfileError(f"fonts.body must be the name of a font, found: {_found(body)}")
+    for path in TEXTS:
+        value = profile[path[0]] if len(path) == 1 else profile[path[0]][path[1]]
+        if value is not None and not isinstance(value, str):
+            raise ProfileError(f"{'.'.join(path)} must be text, found: {_found(value)}")
+    for path in SWITCHES:
+        value = profile[path[0]] if len(path) == 1 else profile[path[0]][path[1]]
+        if not isinstance(value, bool):
+            raise ProfileError(f"{'.'.join(path)} must be true or false, found: {_found(value)}")
+    enabled = profile["cover"]["enabled"]
+    if enabled != "auto" and not isinstance(enabled, bool):
+        raise ProfileError(f"cover.enabled must be true, false or 'auto', found: {_found(enabled)}")
+
+
 def _merge(base: dict, extra: dict, where: str = "profile") -> dict:
     for key, value in extra.items():
         if key not in base:
             raise ProfileError(f"unknown {where} setting '{key}' (known: {', '.join(sorted(base))})")
         if isinstance(base[key], dict):
             if not isinstance(value, dict):
-                raise ProfileError(f"{where}.{key} must be a mapping of settings, not '{value}'")
+                raise ProfileError(f"{where}.{key} must be a mapping of settings, not {_found(value)}")
             _merge(base[key], value, f"{where}.{key}")
         else:
             base[key] = value
     return base
+
+
+def _why_unusable(exc: Exception) -> str:
+    """Why a file name cannot be looked up, in a few words and without the name."""
+    if isinstance(exc, ValueError):
+        return "the name holds a null character"
+    return (exc.strerror or "the name cannot be looked up") if isinstance(exc, OSError) else str(exc)
 
 
 def load_profile(ref, base_dir: Path) -> dict:
@@ -61,8 +149,12 @@ def load_profile(ref, base_dir: Path) -> dict:
     elif isinstance(ref, dict):
         extra = ref
     else:
-        path = (anchor / str(ref)).resolve()
-        if not path.is_file():
+        try:
+            path = (anchor / str(ref)).resolve()
+            found = path.is_file()
+        except (OSError, ValueError) as exc:
+            raise ProfileError(f"the profile path cannot be used: {_why_unusable(exc)}") from exc
+        if not found:
             raise ProfileError(f"profile not found: {path}")
         try:
             extra = parse(path.read_text(encoding="utf-8")) or {}
@@ -77,11 +169,16 @@ def load_profile(ref, base_dir: Path) -> dict:
             raise ProfileError(f"{path}: {said}")
         anchor = path.parent
     _merge(profile, extra)
+    _check_values(profile)
     for section, key in (("template", None), ("cover", "logo")):
         value = profile[section] if key is None else profile[section][key]
         if value:
-            resolved = (anchor / str(value)).resolve()
-            if not resolved.is_file():
+            try:
+                resolved = (anchor / value).resolve()
+                found = resolved.is_file()
+            except (OSError, ValueError) as exc:
+                raise ProfileError(f"{section if key is None else f'{section}.{key}'}: {_why_unusable(exc)}") from exc
+            if not found:
                 raise ProfileError(f"file named in the profile not found: {resolved}")
             if key is None:
                 profile[section] = resolved
@@ -97,10 +194,6 @@ def load_profile(ref, base_dir: Path) -> dict:
     if slides["size"] not in ("16:9", "4:3"):
         raise ProfileError("slides.size must be '16:9' or '4:3'")
     for small, large in (("min_font_size", "font_size"), ("min_table_font_size", "table_font_size")):
-        for key in (small, large):
-            size = slides[key]
-            if isinstance(size, bool) or not isinstance(size, (int, float)) or not math.isfinite(size) or size < 6:
-                raise ProfileError(f"slides.{key} must be a size in points, 6 or more, found: {size!r}")
         if slides[small] > slides[large]:
             raise ProfileError(f"slides.{small} cannot be larger than slides.{large}")
     if profile["cover"]["enabled"] == "auto":
