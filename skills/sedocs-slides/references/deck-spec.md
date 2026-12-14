@@ -47,7 +47,7 @@ Every entry of `slides` is a divider (`section`) or a content slide (`title`).
 | a model table | One of the blocks below, with the options it has in a document. |
 | `notes` | Speaker notes: text or a list of paragraphs. They are not shown on the slide. |
 
-`**bold**` and `*italic*` work in every text. Citations (`{cite:...}`) are not supported in a deck: write the reference as text. Text holds tabs and line breaks but no other control character (a form feed left by text copied from a PDF, a NUL): the build stops and names where it is, for example `slides[3].bullets[0]`.
+`**bold**` and `*italic*` work in every text. Citations (`{cite:...}`) are not supported in a deck: write the reference as text. Text holds tabs and line breaks but no other control character (a form feed left by text copied from a PDF, a NUL): the build stops and names where it is, for example `slides[3].bullets[0]`. A value that is shown (a cover field, a heading, a paragraph, a list item, a table cell, a column heading, a title) is text, a number or a date; `true`, `false`, a list or a mapping there stops the build with the place of the value. An empty table cell stays empty.
 
 A slide holds one figure or one table. Text and a list go with a figure, on its left. A slide with a table holds only the table.
 
@@ -100,7 +100,7 @@ slides:
   min_table_font_size: 10
 ```
 
-Sizes are in points, 6 or more, and a smallest size cannot be larger than its size. `accent` colours the titles, the text, the divider slides and the header of the tables; `muted` the subtitle, the captions and the footer. Content slides carry the deck title and the slide number at the bottom.
+Sizes are in points, from 6 to 120, and a smallest size cannot be larger than its size. A colour is six hexadecimal digits in quotes, with or without a leading `#`. `accent` colours the titles, the text, the divider slides and the header of the tables; `muted` the subtitle, the captions and the footer. Content slides carry the deck title and the slide number at the bottom.
 
 ## Reading a deck
 
