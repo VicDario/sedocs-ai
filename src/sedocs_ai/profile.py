@@ -11,6 +11,8 @@ from pathlib import Path
 
 import yaml
 
+from .yamlfile import unwritable, why_unreadable
+
 DEFAULT: dict = {
     "name": "default",
     "language": None,                  # falls back to the document, then to the project model
@@ -62,9 +64,17 @@ def load_profile(ref, base_dir: Path) -> dict:
         path = (anchor / str(ref)).resolve()
         if not path.is_file():
             raise ProfileError(f"profile not found: {path}")
-        extra = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        try:
+            extra = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        except (OSError, UnicodeDecodeError) as exc:
+            raise ProfileError(f"cannot read {path}: {why_unreadable(exc)}") from exc
+        except yaml.YAMLError as exc:
+            raise ProfileError(f"{path} is not valid YAML: {exc}") from exc
         if not isinstance(extra, dict):
             raise ProfileError(f"{path} must contain a YAML mapping")
+        said = unwritable(extra)
+        if said:
+            raise ProfileError(f"{path}: {said}")
         anchor = path.parent
     _merge(profile, extra)
     for section, key in (("template", None), ("cover", "logo")):

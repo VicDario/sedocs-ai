@@ -313,3 +313,20 @@ def test_the_footer_and_the_slide_number_are_footer_placeholders(tmp_path):
     _, prs = build(tmp_path)
     kinds = {shape.name: shape.placeholder_format.type for shape in prs.slides[1].placeholders}
     assert kinds["Footer"] == PP_PLACEHOLDER.FOOTER and kinds["Slide number"] == PP_PLACEHOLDER.SLIDE_NUMBER
+
+
+# ---------------------------------------------------------------------- shared with the document builder (issue 41)
+def test_a_profile_file_that_is_not_text_stops_the_build_of_a_deck(tmp_path):
+    (tmp_path / "house.yaml").write_bytes(b"\x89PNG\r\n\x1a\n\xff\xfe\x00")
+    assert error(tmp_path, profile="house.yaml") == f"cannot read {tmp_path / 'house.yaml'}: it is not a text file"
+
+
+@pytest.mark.parametrize("slide, where", [
+    ({"title": "Goals\x0c"}, "slides[0].title"),
+    ({"title": "Goals", "bullets": ["Book\x01online"]}, "slides[0].bullets[0]"),
+    ({"title": "Goals", "notes": "Start\x0bhere"}, "slides[0].notes"),
+])
+def test_a_character_a_deck_cannot_hold_is_named_with_its_place(tmp_path, slide, where):
+    said = error(tmp_path, slides=[slide])
+    assert said.startswith(f"{tmp_path / 'deck.yaml'}: the text at {where} holds U+00")
+    assert said.endswith(", a character a document cannot hold; remove it")

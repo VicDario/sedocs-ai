@@ -158,3 +158,24 @@ def test_an_output_path_under_a_file_ends_with_one_error_line(command, reason, t
     captured = capsys.readouterr()
     assert captured.out == "" and "Traceback" not in captured.err
     assert captured.err.strip().splitlines() == [f"error: cannot write {output}: {reason}"]
+
+
+COVER = "document: {title: T, project: P, responsible: Jane Doe, date: 2027-01-04}\n"
+BODY = "sections:\n  - {heading: H, content: [x]}\n"
+
+
+@pytest.mark.parametrize("files", [
+    {"doc.yaml": None},                                                                        # a folder given as the spec
+    {"doc.yaml": b"\x89PNG\r\n\x1a\n\xff\xfe\x00"},
+    {"doc.yaml": (COVER + "profile: house.yaml\n" + BODY).encode(), "house.yaml": b"\x89PNG\xff\xfe\x00"},
+    {"doc.yaml": (COVER + "sections:\n  - heading: H\n    content:\n"
+                  "      - table: {title: T, columns: [A, B], rows: [[x, y]], widths: [0, 0]}\n").encode()},
+    {"doc.yaml": (COVER + 'sections:\n  - {heading: H, content: ["first page\\fsecond page"]}\n').encode()},
+])
+def test_build_ends_with_one_error_line_for_input_it_cannot_use(tmp_path, capsys, files):
+    for name, content in files.items():
+        (tmp_path / name).mkdir() if content is None else (tmp_path / name).write_bytes(content)
+    assert main(["build", str(tmp_path / "doc.yaml"), "-o", str(tmp_path / "out.docx")]) == 1
+    printed = capsys.readouterr()
+    assert printed.out == "" and printed.err.startswith("error: ") and printed.err.count("\n") == 1
+    assert not (tmp_path / "out.docx").exists()

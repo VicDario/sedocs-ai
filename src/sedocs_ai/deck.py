@@ -24,10 +24,11 @@ from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches, Pt
 
 from . import citations
-from .document import INLINE, MODEL_BLOCKS, BuildError, _Builder
+from .document import INLINE, MODEL_BLOCKS, BuildError, _Builder, refuse_unwritable
 from .raster import RenderError
 from .svg import CHAR_W, CHAR_W_BOLD, drawn_width
 from .usecase import DiagramError
+from .yamlfile import why_unreadable
 
 SIZES = {"16:9": (13.333, 7.5), "4:3": (10.0, 7.5)}        # inches
 MARGIN = 0.6                    # left and right of every slide, inches
@@ -639,7 +640,7 @@ def load_deck_spec(path: str | Path) -> tuple[dict, Path]:
     except FileNotFoundError as exc:
         raise BuildError(f"deck spec not found: {path}") from exc
     except (OSError, UnicodeDecodeError) as exc:
-        raise BuildError(f"cannot read {path}: {getattr(exc, 'strerror', None) or 'it is not a text file'}") from exc
+        raise BuildError(f"cannot read {path}: {why_unreadable(exc)}") from exc
     except yaml.YAMLError as exc:
         raise BuildError(f"{path} is not valid YAML: {exc}") from exc
     if not isinstance(spec, dict):
@@ -649,6 +650,7 @@ def load_deck_spec(path: str | Path) -> tuple[dict, Path]:
     unknown = sorted(str(key) for key in set(spec) - {"deck", "profile", "model", "slides"})
     if unknown:
         raise BuildError(f"{path}: unknown top-level key(s) {', '.join(unknown)}")
+    refuse_unwritable(spec, path)
     return spec, path.resolve().parent
 
 

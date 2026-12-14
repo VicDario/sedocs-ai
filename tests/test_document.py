@@ -230,3 +230,104 @@ def test_hand_written_blocks_and_table_spacing(tmp_path):
     after = docx.text.paragraph.Paragraph(body[first_table + 1], document)
     assert caption.paragraph_format.space_after.pt == 4          # the caption keeps its own spacing
     assert after.text == "" and after.paragraph_format.space_after.pt == 0   # a small spacer follows the table
+
+
+# ---------------------------------------------------------------------- input that cannot be used (issue 41)
+def hand_table(**keys) -> dict:
+    return {"table": {"title": "Hours", "columns": ["Day", "Hours"], "rows": [["Monday", "8"]], **keys}}
+
+
+def build_error(tmp_path, change) -> str:
+    spec = base_spec()
+    change(spec)
+    with pytest.raises(BuildError) as raised:
+        build_document(write_spec(tmp_path, spec), tmp_path / "out.docx")
+    return str(raised.value)
+
+
+@pytest.mark.parametrize("make, reason", [
+    (lambda path: path.mkdir(), "Is a directory"),
+    (lambda path: path.write_bytes(b"\x89PNG\r\n\x1a\n\xff\xfe\x00"), "it is not a text file"),
+])
+def test_a_spec_that_cannot_be_read_stops_the_build(tmp_path, make, reason):
+    make(tmp_path / "doc.yaml")
+    with pytest.raises(BuildError) as raised:
+        build_document(tmp_path / "doc.yaml", tmp_path / "out.docx")
+    assert str(raised.value) == f"cannot read {tmp_path / 'doc.yaml'}: {reason}"
+    assert not (tmp_path / "out.docx").exists()
+
+
+def test_a_top_level_key_of_a_spec_that_is_not_text_is_named(tmp_path):
+    path = write_spec(tmp_path, base_spec())
+    path.write_text(path.read_text(encoding="utf-8") + "1: 2\n", encoding="utf-8")
+    with pytest.raises(BuildError, match=re.escape("unknown top-level key(s) 1")):
+        build_document(path, tmp_path / "out.docx")
+
+
+@pytest.mark.parametrize("content, message", [
+    (b"\x89PNG\r\n\x1a\n\xff\xfe\x00", "cannot read {path}: it is not a text file"),
+    (b"fonts: [unclosed\n", "{path} is not valid YAML"),
+])
+def test_a_profile_file_that_cannot_be_read_stops_the_build(tmp_path, content, message):
+    (tmp_path / "house.yaml").write_bytes(content)
+    said = build_error(tmp_path, lambda s: s.__setitem__("profile", "house.yaml"))
+    assert said.startswith(message.format(path=tmp_path / "house.yaml"))
+    assert not (tmp_path / "out.docx").exists()
+
+
+@pytest.mark.parametrize("widths", [[0, 0], [-1, 2], [1], [1, 2, 3], {"a": 1}, [float("inf"), 1], [float("nan"), 1],
+                                    ["a", "b"], [True, 1], "wide"])
+def test_table_widths_are_one_positive_number_per_column(tmp_path, widths):
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append(hand_table(widths=widths)))
+    assert said == "section 'Scope', block 'table': 'widths' is one positive number per column"
+    assert not (tmp_path / "out.docx").exists()
+
+
+def test_table_widths_still_share_the_width_of_the_page(tmp_path):
+    spec = base_spec()
+    spec["sections"] = [{"heading": "Scope", "content": [hand_table(widths=[1, 3]), hand_table(widths=[2.5, 2.5])]}]
+    spec.pop("sources")
+    document = docx.Document(str(build_document(write_spec(tmp_path, spec), tmp_path / "out.docx").output))
+    first, second = ([int(col.get(qn("w:w"))) for col in table._tbl.tblGrid.iter(qn("w:gridCol"))] for table in document.tables)
+    assert first[1] == pytest.approx(3 * first[0], abs=3) and second[0] == pytest.approx(second[1], abs=1)
+    assert sum(first) == sum(second)
+
+
+@pytest.mark.parametrize("change, where", [
+    (lambda s: s["document"].__setitem__("title", "Requirements\x0cSpecification"), "document.title"),
+    (lambda s: s["sections"][0].__setitem__("heading", "Scope\x01"), "sections[0].heading"),
+    (lambda s: s["sections"][0]["content"].append("first page\x0csecond page"), "sections[0].content[2]"),
+    (lambda s: s["sections"][0]["content"].append(hand_table(rows=[["Monday", "8\x00"]])), "sections[0].content[2].table.rows[0][1]"),
+    (lambda s: s["sources"][0].__setitem__("title", "Writing\x0beffective use cases"), "sources[0].title"),
+    (lambda s: s.__setitem__("profile", {"cover": {"organization": "Harbor\x1fClinic"}}), "profile.cover.organization"),
+])
+def test_a_character_a_document_cannot_hold_is_named_with_its_place(tmp_path, change, where):
+    said = build_error(tmp_path, change)
+    code = re.search(r"U\+[0-9A-F]{4}", said).group()
+    assert said == f"{tmp_path / 'doc.yaml'}: the text at {where} holds {code}, a character a document cannot hold; remove it"
+    assert not (tmp_path / "out.docx").exists()
+
+
+def test_a_lone_surrogate_is_refused_like_a_control_character(tmp_path):
+    path = write_spec(tmp_path, base_spec())
+    path.write_text(path.read_text(encoding="utf-8").replace("title: Requirements Specification", 'title: "Requirements \\ud800"'),
+                    encoding="utf-8")
+    with pytest.raises(BuildError, match=re.escape("the text at document.title holds U+D800, a character a document cannot hold")):
+        build_document(path, tmp_path / "out.docx")
+
+
+def test_a_character_a_profile_file_cannot_hold_names_that_file(tmp_path):
+    (tmp_path / "house.yaml").write_text('cover:\n  organization: "Harbor\\fClinic"\n', encoding="utf-8")
+    said = build_error(tmp_path, lambda s: s.__setitem__("profile", "house.yaml"))
+    assert said == (f"{tmp_path / 'house.yaml'}: the text at cover.organization holds U+000C, "
+                    "a character a document cannot hold; remove it")
+
+
+def test_tabs_and_line_breaks_in_the_text_are_kept(tmp_path):
+    spec = base_spec()
+    spec["sections"][0]["content"].append("one\ttwo")
+    spec["sections"][0]["content"].append(hand_table(rows=[["Monday\nmorning", "4"]]))
+    report = build_document(write_spec(tmp_path, spec), tmp_path / "out.docx")
+    document = docx.Document(str(report.output))
+    assert any(p.text == "one\ttwo" for p in document.paragraphs)
+    assert [t for t in document.tables if t.cell(0, 0).text == "Day"][0].cell(1, 0).text == "Monday\nmorning"
