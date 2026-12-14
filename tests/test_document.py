@@ -1,4 +1,6 @@
 import re
+import struct
+import zlib
 import shutil
 from pathlib import Path
 
@@ -343,3 +345,271 @@ def test_a_date_that_does_not_exist_is_reported_as_invalid_yaml(tmp_path):
     (tmp_path / "house.yaml").write_text("cover: {organization: 2026-02-30}\n", encoding="utf-8")
     assert build_error(tmp_path, lambda s: s.__setitem__("profile", "house.yaml")).startswith(
         f"{tmp_path / 'house.yaml'} is not valid YAML: a value cannot be read")
+
+
+# ---------------------------------------------------------------------- what a document spec may hold (unit D)
+TEXTUAL = "text, a number or a date"
+
+
+def png_chunk(kind: bytes, data: bytes) -> bytes:
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+
+def png_bytes(width=4, height=4) -> bytes:
+    rows = b"".join(b"\x00" + b"\xff\x00\x00" * width for _ in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + png_chunk(b"IDAT", zlib.compress(rows)) + png_chunk(b"IEND", b""))
+
+
+BAD_PICTURES = [
+    ("shot.svg", b"<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>"),
+    ("shot.webp", b"RIFF\x1a\x00\x00\x00WEBPVP8 \x0e\x00\x00\x000\x01\x00\x9d\x01*\x01\x00\x01\x00"),
+    ("empty.png", b""),
+    ("cut.png", png_bytes()[:40]),
+    ("flat.png", png_bytes(width=0)),
+]
+
+
+def build_ok(tmp_path, change, name="out.docx"):
+    spec = base_spec()
+    change(spec)
+    return build_document(write_spec(tmp_path, spec), tmp_path / name)
+
+
+def test_a_template_that_is_not_a_word_file_stops_the_build(tmp_path):
+    from pptx import Presentation
+
+    (tmp_path / "empty.docx").write_bytes(b"")
+    Presentation().save(str(tmp_path / "deck.docx"))
+    (tmp_path / "plain.docx").write_text("not a zip", encoding="utf-8")
+    for name in ("empty.docx", "deck.docx", "plain.docx"):
+        said = build_error(tmp_path, lambda s: s.__setitem__("profile", {"template": name}))
+        assert said == f"profile.template: {name} is not a Word document that can be used as a template"
+        assert not (tmp_path / "out.docx").exists()
+
+
+@pytest.mark.parametrize("name, content", BAD_PICTURES)
+def test_a_figure_that_is_not_a_picture_is_named(tmp_path, name, content):
+    (tmp_path / name).write_bytes(content)
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append({"figure": {"title": "Shot", "path": name}}))
+    assert said == (f"section 'Scope', block 'figure': figure 'Shot': {name} is not a picture Word can hold "
+                    "(use PNG or JPEG)")
+    assert not (tmp_path / "out.docx").exists()
+
+
+@pytest.mark.parametrize("name, content", BAD_PICTURES)
+def test_a_logo_that_is_not_a_picture_is_named_by_its_setting(tmp_path, name, content):
+    (tmp_path / name).write_bytes(content)
+    said = build_error(tmp_path, lambda s: s.__setitem__("profile", {"cover": {"logo": name}}))
+    assert said == f"profile.cover.logo: {name} is not a picture Word can hold (use PNG or JPEG)"
+    assert not (tmp_path / "out.docx").exists()
+
+
+def test_a_picture_for_a_figure_and_a_logo_is_still_drawn(tmp_path):
+    (tmp_path / "shot.png").write_bytes(png_bytes(40, 20))
+    report = build_ok(tmp_path, lambda s: (s["sections"][0]["content"].append({"figure": {"title": "Shot", "path": "shot.png"}}),
+                                           s.__setitem__("profile", {"cover": {"logo": "shot.png"}})))
+    assert report.figures == 1
+    assert len(docx.Document(str(report.output)).inline_shapes) == 2
+
+
+@pytest.mark.parametrize("value, found", [(5, "a number"), (1.5, "a number"), (True, "true or false"), ("abc", "text"),
+                                          ({"a": 1}, "a mapping")])
+def test_the_sources_of_a_spec_are_a_list(tmp_path, value, found):
+    said = build_error(tmp_path, lambda s: s.__setitem__("sources", value))
+    assert said == f"'sources' must be a list of sources, found {found}"
+    assert not (tmp_path / "out.docx").exists()
+
+
+@pytest.mark.parametrize("value, found", [(5, "a number"), (True, "true or false"), ("Cockburn, Alistair", "text"),
+                                          ({"family": "Cockburn"}, "a mapping")])
+def test_the_authors_of_a_source_are_a_list(tmp_path, value, found):
+    said = build_error(tmp_path, lambda s: s["sources"][0].__setitem__("authors", value))
+    assert said == f"source 'cockburn': 'authors' must be a list, found {found}"
+
+
+@pytest.mark.parametrize("value, found", [(5, "a number"), (2.5, "a number"), (True, "true or false"), ("abc", "text"),
+                                          ({"paragraph": "x"}, "a mapping")])
+def test_sections_and_their_content_are_lists(tmp_path, value, found):
+    assert build_error(tmp_path, lambda s: s.__setitem__("sections", value)) == f"'sections' must be a list of sections, found {found}"
+    assert build_error(tmp_path, lambda s: s["sections"][0].__setitem__("content", value)) == (
+        f"section 'Scope': 'content' must be a list of blocks, found {found}")
+    assert build_error(tmp_path, lambda s: s["sections"][1].__setitem__("sections", value)) == (
+        f"section 'Details': 'sections' must be a list of sections, found {found}")
+    assert build_error(tmp_path, lambda s: s["sections"][1]["sections"][0].__setitem__("sections", value)) == (
+        f"section 'Use cases': 'sections' must be a list of sections, found {found}")
+    assert not (tmp_path / "out.docx").exists()
+
+
+MODEL_TITLES = [
+    ("actors_table", lambda title: {"title": title}), ("requirements_table", lambda title: {"title": title}),
+    ("business_rules_table", lambda title: {"title": title}), ("use_case_table", lambda title: {"title": title}),
+    ("use_case_card", lambda title: {"id": "UC-1.01", "title": title}),
+    ("traceability_table", lambda title: {"title": title}),
+]
+
+
+@pytest.mark.parametrize("block, options", MODEL_TITLES)
+@pytest.mark.parametrize("title, found", [([1, 2], "a list"), ({"a": 1}, "a mapping"), (True, "true or false")])
+def test_the_title_of_a_table_of_the_model_is_text_or_a_number(tmp_path, block, options, title, found):
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append({block: options(title)}))
+    assert said == f"section 'Scope', block '{block}': 'title' must be {TEXTUAL}, found {found}"
+    assert not (tmp_path / "out.docx").exists()
+
+
+@pytest.mark.parametrize("block, options", MODEL_TITLES)
+def test_a_number_still_serves_as_the_title_of_a_table_of_the_model(tmp_path, block, options):
+    report = build_ok(tmp_path, lambda s: s["sections"][0]["content"].append({block: options(2026)}))
+    assert any(c["text"].endswith(". 2026.") for c in inspect_docx(report.output)["captions"])
+
+
+def test_the_title_of_a_hand_written_table_and_of_a_figure_is_text_or_a_number(tmp_path):
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append(hand_table(title=[1, 2])))
+    assert said == f"section 'Scope', block 'table': 'title' must be {TEXTUAL}, found a list"
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append({"figure": {"title": {"a": 1}, "path": "x.png"}}))
+    assert said == f"section 'Scope', block 'figure': 'title' must be {TEXTUAL}, found a mapping"
+
+
+def test_a_long_title_is_shown_whole_and_only_the_file_property_is_cut(tmp_path):
+    title, name = "T" * 300, "N" * 300
+    report = build_ok(tmp_path, lambda s: (s["document"].__setitem__("title", title),
+                                           s["document"].__setitem__("responsible", [{"name": name, "role": "R"}])))
+    assert title in body_text(report.output) and f"Responsible: {name} (R)" in body_text(report.output)
+    props = docx.Document(str(report.output)).core_properties
+    assert (props.title, props.author, props.last_modified_by) == (title[:255], name[:255], name[:255])
+
+
+def test_a_title_up_to_the_limit_of_the_property_is_kept_whole(tmp_path):
+    report = build_ok(tmp_path, lambda s: s["document"].__setitem__("title", "T" * 255))
+    assert docx.Document(str(report.output)).core_properties.title == "T" * 255
+
+
+@pytest.mark.parametrize("key, value, found", [
+    ("title", [1, 2], "a list"), ("title", True, "true or false"), ("project", {"a": 1}, "a mapping"),
+    ("organization", True, "true or false"), ("version", [1], "a list"), ("status", {"a": 1}, "a mapping"),
+    ("date", [2026], "a list"), ("date", False, "true or false"), ("version", False, "true or false"),
+])
+def test_a_cover_field_is_text_a_number_or_a_date(tmp_path, key, value, found):
+    said = build_error(tmp_path, lambda s: s["document"].__setitem__(key, value))
+    assert said == f"document.{key} must be {TEXTUAL}, found {found}"
+    assert not (tmp_path / "out.docx").exists()
+
+
+@pytest.mark.parametrize("people, where, found", [
+    ([{"name": ["Jane"], "role": "Analyst"}], "document.responsible[0].name", "a list"),
+    ([{"name": "Jane", "role": {"a": 1}}], "document.responsible[0].role", "a mapping"),
+    (["Jane", ["John"]], "document.responsible[1]", "a list"),
+    (["Jane", None], "document.responsible[1]", "nothing"),
+    ([{"name": True}], "document.responsible[0].name", "true or false"),
+    (True, "document.responsible", "true or false"),
+])
+def test_the_people_of_the_cover_are_text(tmp_path, people, where, found):
+    said = build_error(tmp_path, lambda s: s["document"].__setitem__("responsible", people))
+    assert said.startswith(f"{where} must be ") and said.endswith(f", found {found}")
+
+
+def test_an_empty_optional_cover_field_stays_absent_and_free_text_dates_stay(tmp_path):
+    report = build_ok(tmp_path, lambda s: s["document"].update({"organization": None, "version": None, "status": None,
+                                                                "date": "31/12/2026", "project": "Harbor", "title": 2026}))
+    lines = body_text(report.output)
+    assert "Date: 31/12/2026" in lines and "2026" in lines
+    assert not any(line.startswith(("Version:", "Status:")) or "None" in line for line in lines)
+
+
+@pytest.mark.parametrize("heading, found", [([1, 2], "a list"), ({"a": 1}, "a mapping"), (True, "true or false")])
+def test_a_heading_is_text_or_a_number(tmp_path, heading, found):
+    said = build_error(tmp_path, lambda s: s["sections"][0].__setitem__("heading", heading))
+    assert said == f"sections[0].heading must be {TEXTUAL}, found {found}"
+    said = build_error(tmp_path, lambda s: s["sections"][1]["sections"][0].__setitem__("heading", heading))
+    assert said == f"sections[1].sections[0].heading must be {TEXTUAL}, found {found}"
+
+
+@pytest.mark.parametrize("block, found", [
+    ({"paragraph": ["a", "b"]}, "a list"), ({"paragraph": {"a": 1}}, "a mapping"), ({"paragraph": None}, "nothing"),
+    ({"paragraph": True}, "true or false"),
+])
+def test_a_paragraph_is_text(tmp_path, block, found):
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append(block))
+    assert said == f"section 'Scope', block 'paragraph': 'paragraph' must be {TEXTUAL}, found {found}"
+
+
+@pytest.mark.parametrize("kind", ["bullets", "numbered"])
+def test_the_items_of_a_list_are_text(tmp_path, kind):
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append({kind: "abc"}))
+    assert said == f"section 'Scope', block '{kind}': '{kind}' must be a list, found text"
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append({kind: {"a": 1}}))
+    assert said == f"section 'Scope', block '{kind}': '{kind}' must be a list, found a mapping"
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append({kind: ["fine", ["a", "b"]]}))
+    assert said == f"section 'Scope', block '{kind}': item 2 of '{kind}' must be {TEXTUAL}, found a list"
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append({kind: [{"a": 1}]}))
+    assert said == f"section 'Scope', block '{kind}': item 1 of '{kind}' must be {TEXTUAL}, found a mapping"
+    assert not (tmp_path / "out.docx").exists()
+
+
+def test_numbers_and_empty_lists_still_serve_as_items(tmp_path):
+    report = build_ok(tmp_path, lambda s: s["sections"][0]["content"].extend(
+        [{"bullets": [1, 2.5, "x"]}, {"numbered": [7]}, {"bullets": None}, {"numbered": []}, {"paragraph": 5}]))
+    lines = body_text(report.output)
+    assert "1" in lines and "2.5" in lines and "1. 7" in lines and "5" in lines
+
+
+@pytest.mark.parametrize("change, message", [
+    (dict(rows="abc"), "'rows' must be a list of rows, found text"),
+    (dict(rows={"a": 1}), "'rows' must be a list of rows, found a mapping"),
+    (dict(rows=["ab"]), "row 1 must be a list of cells, found text"),
+    (dict(rows=[["a", "b"], {"a": 1, "b": 2}]), "row 2 must be a list of cells, found a mapping"),
+    (dict(rows=[["a", ["b"]]]), f"row 1, column 2 must be {TEXTUAL}, found a list"),
+    (dict(rows=[["a", True]]), f"row 1, column 2 must be {TEXTUAL}, found true or false"),
+    (dict(columns="Day"), "'columns' must be a list of headings, found text"),
+    (dict(columns=["Day", ["Hours"]]), f"the heading of column 2 must be {TEXTUAL}, found a list"),
+    (dict(columns=["Day", None]), f"the heading of column 2 must be {TEXTUAL}, found nothing"),
+])
+def test_what_a_table_may_hold(tmp_path, change, message):
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append(hand_table(**change)))
+    assert said == f"section 'Scope', block 'table': {message}"
+    assert not (tmp_path / "out.docx").exists()
+
+
+def test_an_empty_cell_and_numbers_in_a_table_stay_as_they_were(tmp_path):
+    report = build_ok(tmp_path, lambda s: s["sections"][0]["content"].append(
+        hand_table(columns=["Day", 2026], rows=[["Monday", None], [3, 4.5]])))
+    table = next(t for t in docx.Document(str(report.output)).tables if t.cell(0, 0).text == "Day")
+    assert [[c.text for c in row.cells] for row in table.rows] == [["Day", "2026"], ["Monday", ""], ["3", "4.5"]]
+
+
+def test_a_row_with_the_wrong_number_of_cells_names_the_table(tmp_path):
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append(hand_table(rows=[["Monday"]])))
+    assert said == "section 'Scope', block 'table': table 'Hours': a row has 1 cells for 2 columns"
+
+
+def test_a_source_line_is_text_or_true_or_false(tmp_path):
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append(hand_table(source=["a"])))
+    assert said == "section 'Scope', block 'table': 'source' must be text, true or false, found a list"
+    report = build_ok(tmp_path, lambda s: s["sections"][0]["content"].append(hand_table(source="Source: the clinic.")))
+    assert "Source: the clinic." in body_text(report.output)
+
+
+@pytest.mark.parametrize("width, shown", [(1e-9, "1e-09"), (-2, "-2"), (0.001, "0.001")])
+def test_the_width_of_a_figure_is_a_size_that_can_be_drawn(tmp_path, width, shown):
+    (tmp_path / "shot.png").write_bytes(png_bytes(40, 20))
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append(
+        {"figure": {"title": "Shot", "path": "shot.png", "width_in": width}}))
+    assert said == f"section 'Scope', block 'figure': 'width_in' must be a number of inches, 0.01 or more, found {shown}"
+    for value, found in (("wide", "text"), ([1], "a list"), (True, "true or false")):
+        said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append(
+            {"figure": {"title": "Shot", "path": "shot.png", "width_in": value}}))
+        assert said == f"section 'Scope', block 'figure': 'width_in' must be a number of inches, 0.01 or more, found {found}"
+
+
+def test_the_width_of_a_figure_still_sets_its_size(tmp_path):
+    (tmp_path / "shot.png").write_bytes(png_bytes(40, 20))
+    report = build_ok(tmp_path, lambda s: s["sections"][0]["content"].append(
+        {"figure": {"title": "Shot", "path": "shot.png", "width_in": 2}}))
+    assert docx.Document(str(report.output)).inline_shapes[0].width.inches == pytest.approx(2)
+
+
+def test_a_block_that_is_not_text_or_a_mapping_is_named_without_python_data(tmp_path):
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append(["a", "b"]))
+    assert said == "section 'Scope': every content block is text or a mapping with one key, found a list"
+    said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append({"paragraph": "x", "bullets": ["y"]}))
+    assert said == "section 'Scope': every content block is text or a mapping with one key, found a mapping with 2 keys"

@@ -62,3 +62,33 @@ def test_word_source_list_is_valid_xml():
     root = ET.fromstring(xml)
     tags = [el.text for el in root.iter(f"{{{C.B_NS}}}Tag")]
     assert tags == ["som11", "iso25010", "a1"]
+
+
+# ---------------------------------------------------------------- what a source may hold (unit D)
+@pytest.mark.parametrize("authors, found", [(5, "a number"), (1.5, "a number"), (True, "true or false"),
+                                            ("Cockburn, Alistair", "text"), ({"family": "Cockburn"}, "a mapping")])
+def test_the_authors_of_a_source_are_a_list(authors, found):
+    with pytest.raises(C.CitationError) as raised:
+        C.normalise({**BOOK, "authors": authors})
+    assert str(raised.value) == f"source 'som11': 'authors' must be a list, found {found}"
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"title": ["a", "b"]}, "source 'som11': 'title' must be text, a number or a date, found a list"),
+    ({"year": {"a": 1}}, "source 'som11': 'year' must be text, a number or a date, found a mapping"),
+    ({"publisher": ["Pearson"]}, "source 'som11': 'publisher' must be text, a number or a date, found a list"),
+    ({"edition": True}, "source 'som11': 'edition' must be text, a number or a date, found true or false"),
+    ({"authors": [["Sommerville", "Ian"]]}, "source 'som11': author 1 must be text or a mapping with 'family' and 'given', found a list"),
+    ({"authors": [{"family": ["Sommerville"]}]}, "source 'som11': 'family' of author 1 must be text, a number or a date, found a list"),
+    ({"id": ["a"]}, "a source 'id' must be text, a number or a date, found a list"),
+])
+def test_the_text_of_a_source_is_text_or_a_number(change, message):
+    with pytest.raises(C.CitationError) as raised:
+        C.normalise({**BOOK, **change})
+    assert str(raised.value) == message
+
+
+def test_a_source_with_numbers_and_empty_optional_fields_is_unchanged():
+    source = {**BOOK, "year": 2011, "edition": 9, "publisher": None, "journal": "", "url": None, "authors": [{"family": "Roe"}]}
+    assert text(source) == "Roe. (2011). Software engineering (9th ed.)."
+    assert C.normalise({**BOOK, "authors": None, "organization": "Harbor Press"})["authors"] == []

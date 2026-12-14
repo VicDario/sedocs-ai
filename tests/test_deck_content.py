@@ -1,5 +1,7 @@
 """Figures and tables on the slides of a deck: placement, the blocks of the model, and tables that continue."""
 import shutil
+import struct
+import zlib
 from datetime import date
 
 import pytest
@@ -220,7 +222,7 @@ def test_a_row_taller_than_the_slide_is_reported(tmp_path):
     ({"title": "T", "figure": {"path": "deck.yaml"}}, "slide 2 'T': deck.yaml is not a picture PowerPoint can hold (use PNG or JPEG)"),
     ({"title": "T", "figure": {"diagram": "UCD-01"}}, "slide 2 'T': a diagram needs a project model; set 'model:' in the spec"),
     ({"title": "T", "actors_table": None}, "slide 2 'T': block 'actors_table' needs a project model; set 'model:' in the spec"),
-    ({"title": "T", "table": {"columns": ["A", "B"], "rows": [["only one"]]}}, "slide 2 'T': table 'A, B': a row has 1 cells for 2 columns"),
+    ({"title": "T", "table": {"columns": ["A", "B"], "rows": [["only one"]]}}, "slide 2 'T': a row has 1 cells for 2 columns"),
     ({"title": "T", "table": {"rows": []}}, "slide 2 'T': a table needs 'columns' and 'rows'"),
     ({"title": "T", "table": {**TABLE, "source": "x", "colour": "red"}}, "slide 2 'T': unknown table key(s) colour, source (known: columns, rows, widths, center)"),
 ])
@@ -297,3 +299,73 @@ def test_a_control_character_in_a_caption_is_refused_with_its_place(tmp_path):
 def test_notes_given_as_paragraphs_are_kept_as_paragraphs(tmp_path):
     _, prs = build(tmp_path, [{"title": "T", "bullets": ["a"], "notes": ["First.", "Second."]}])
     assert [p.text for p in prs.slides[1].notes_slide.notes_text_frame.paragraphs] == ["First.", "Second."]
+
+
+# ---------------------------------------------------------------- what a deck spec may hold (unit D)
+TEXTUAL = "text, a number or a date"
+
+
+def png_chunk(kind: bytes, data: bytes) -> bytes:
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+
+def png_bytes(width=4, height=4) -> bytes:
+    rows = b"".join(b"\x00" + b"\xff\x00\x00" * width for _ in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + png_chunk(b"IDAT", zlib.compress(rows)) + png_chunk(b"IEND", b""))
+
+
+@pytest.mark.parametrize("name, content", [
+    ("shot.svg", b"<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>"),
+    ("empty.png", b""),
+    ("cut.png", png_bytes()[:40]),
+    ("flat.png", png_bytes(width=0)),
+])
+def test_a_figure_that_is_not_a_picture_is_refused_with_the_wording_of_the_document(tmp_path, name, content):
+    (tmp_path / name).write_bytes(content)
+    assert error(tmp_path, [{"title": "T", "figure": {"path": name}}]) == (
+        f"slide 2 'T': {name} is not a picture PowerPoint can hold (use PNG or JPEG)")
+    assert not (tmp_path / "out.pptx").exists()
+
+
+@pytest.mark.parametrize("table, message", [
+    ({"columns": ["A", "B"], "rows": "abc"}, "slide 2 'T': a table needs 'columns' and 'rows'"),
+    ({"columns": ["A", "B"], "rows": ["ab"]}, "slide 2 'T': 'columns' is a list of headings and every row is a list of cells"),
+    ({"columns": ["A", "B"], "rows": [["a", ["b"]]]}, f"slide 2 'T': row 1, column 2 must be {TEXTUAL}, found a list"),
+    ({"columns": ["A", "B"], "rows": [["a", True]]}, f"slide 2 'T': row 1, column 2 must be {TEXTUAL}, found true or false"),
+    ({"columns": ["A", "B"], "rows": [["a", {"b": 1}]]}, f"slide 2 'T': row 1, column 2 must be {TEXTUAL}, found a mapping"),
+    ({"columns": ["A", ["B"]], "rows": [["a", "b"]]}, f"slide 2 'T': the heading of column 2 must be {TEXTUAL}, found a list"),
+    ({"columns": ["A", None], "rows": [["a", "b"]]}, f"slide 2 'T': the heading of column 2 must be {TEXTUAL}, found nothing"),
+    ({"columns": "AB", "rows": [["a", "b"]]}, "slide 2 'T': 'columns' is a list of headings and every row is a list of cells"),
+    ({"columns": ["A", "B"], "rows": [["a", "b"]], "widths": [float("inf"), 1]}, "slide 2 'T': 'widths' is one positive number per column"),
+])
+def test_what_a_table_of_a_slide_may_hold(tmp_path, table, message):
+    assert error(tmp_path, [{"title": "T", "table": table}]) == message
+    assert not (tmp_path / "out.pptx").exists()
+
+
+def test_an_empty_cell_and_numbers_in_a_table_of_a_slide_stay_as_they_were(tmp_path):
+    _, prs = build(tmp_path, [{"title": "T", "table": {"columns": ["Day", 2026], "rows": [["Monday", None], [3, 4.5]]}}])
+    assert cells(tables(prs.slides[1])[0]) == [["Day", "2026"], ["Monday", ""], ["3", "4.5"]]
+
+
+@pytest.mark.parametrize("title, found", [([1, 2], "a list"), ({"a": 1}, "a mapping"), (True, "true or false")])
+def test_the_title_of_a_table_of_the_model_on_a_slide_is_text_or_a_number(tmp_path, example_data, title, found):
+    for block in ("actors_table", "requirements_table", "business_rules_table", "use_case_table", "traceability_table"):
+        assert error(tmp_path, [{"title": "T", block: {"title": title}}], example_data) == (
+            f"slide 2 'T': 'title' must be {TEXTUAL}, found {found}")
+
+
+def test_a_table_with_a_thousand_columns_is_drawn(tmp_path):
+    columns = [f"c{number}" for number in range(1000)]
+    _, prs = build(tmp_path, [{"title": "T", "table": {"columns": columns, "rows": [[str(n) for n in range(1000)]]}}])
+    frame = tables(prs.slides[1])[0]
+    assert len(frame.table.columns) == 1000
+    assert sum(column.width for column in frame.table.columns) == frame.width
+
+
+def test_the_columns_of_a_table_are_still_drawn_at_their_widths(tmp_path):
+    _, prs = build(tmp_path, [{"title": "T", "table": TABLE}])
+    frame = tables(prs.slides[1])[0]
+    assert [column.width / frame.width for column in frame.table.columns] == pytest.approx([0.3, 0.2, 0.5], abs=0.005)
+    assert sum(column.width for column in frame.table.columns) == frame.width

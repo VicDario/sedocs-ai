@@ -339,3 +339,39 @@ def test_a_date_that_does_not_exist_in_a_deck_spec_is_reported_as_invalid_yaml(t
     with pytest.raises(BuildError) as raised:
         build_deck(path, tmp_path / "out.pptx")
     assert str(raised.value).startswith(f"{path} is not valid YAML: a value cannot be read")
+
+
+# ---------------------------------------------------------------- what a deck spec may hold (unit D)
+TEXTUAL = "text, a number or a date"
+
+
+@pytest.mark.parametrize("key, value, found", [
+    ("title", [1, 2], "a list"), ("title", True, "true or false"), ("subtitle", {"a": 1}, "a mapping"),
+    ("project", {"a": 1}, "a mapping"), ("organization", True, "true or false"), ("version", [1], "a list"),
+    ("status", {"a": 1}, "a mapping"), ("date", [2027], "a list"), ("date", False, "true or false"),
+])
+def test_a_cover_field_of_a_deck_is_text_a_number_or_a_date(tmp_path, key, value, found):
+    assert error(tmp_path, deck={**DECK, key: value}) == f"deck.{key} must be {TEXTUAL}, found {found}"
+    assert not (tmp_path / "out.pptx").exists()
+
+
+@pytest.mark.parametrize("people, where, found", [
+    ([{"name": ["Jane"]}], "deck.responsible[0].name", "a list"),
+    ([{"name": "Jane", "role": {"a": 1}}], "deck.responsible[0].role", "a mapping"),
+    (["Jane", None], "deck.responsible[1]", "nothing"),
+])
+def test_the_people_on_the_cover_of_a_deck_are_text(tmp_path, people, where, found):
+    said = error(tmp_path, deck={**DECK, "responsible": people})
+    assert said.startswith(f"{where} must be ") and said.endswith(f", found {found}")
+
+
+def test_an_empty_optional_field_of_the_cover_of_a_deck_stays_absent(tmp_path):
+    _, prs = build(tmp_path, deck={**DECK, "organization": None, "subtitle": None, "version": None, "date": "31/12/2027"})
+    shown = texts(prs.slides[0])
+    assert "31/12/2027" in shown and not any("None" in line for line in shown)
+
+
+def test_a_long_title_of_a_deck_is_shown_whole_and_only_the_property_is_cut(tmp_path):
+    report, prs = build(tmp_path, deck={**DECK, "title": "T" * 300})
+    assert "T" * 300 in texts(prs.slides[0])
+    assert prs.core_properties.title == "T" * 255
