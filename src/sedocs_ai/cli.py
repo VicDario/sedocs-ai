@@ -21,12 +21,12 @@ from pathlib import Path
 
 from . import __version__
 from .context import render_context_diagram
-from .deck import build_deck, spec_kind
+from .deck import build_deck, load_deck_spec, spec_kind
 from .diagrams import ENTRY_TYPES, PLAN_NOUNS, PLAN_TYPES, RENDER_TYPES, find, render_entry, render_plan
 from .deckinfo import deck_text, inspect_deck
 from .docinfo import DocumentError, inspect_docx
 from .doctor import check as doctor_check
-from .document import BuildError, build_document
+from .document import BuildError, build_document, load_spec
 from .model import ModelError, has_errors, load_project, validate
 from .planning import task_count
 from .preview import PreviewError, preview
@@ -211,8 +211,50 @@ def _render(args) -> int:
     return 0
 
 
+def _refuse_output(output: str | None, inputs, error=BuildError, a_file: bool = False) -> None:
+    """An output that is one of the files the command reads is refused before anything is built or written. Both
+    sides are resolved, so `./a.docx` and `a.docx` are the same file. `a_file` also refuses an output that exists
+    and is not a regular file: a document or a deck is an archive, which a device such as /dev/null cannot take;
+    plain text can go there."""
+    if not output:
+        return
+    target = Path(output)
+    if a_file and target.exists() and not target.is_file():
+        raise error(f"the output is not a regular file: {output}")
+    resolved = _resolved(target)
+    for path in inputs:
+        if path and resolved is not None and _resolved(Path(str(path))) == resolved:
+            raise error(f"the output file is also an input: {output}")
+
+
+def _resolved(path: Path) -> Path | None:
+    """The absolute path without links, or None for a path the system cannot resolve (the command then says why)."""
+    try:
+        return path.resolve()
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def _build_inputs(args, is_deck: bool) -> list[Path]:
+    """The spec and, when it names them as files, its model and its profile; an unreadable spec names only itself,
+    and the build says what is wrong with it."""
+    inputs = [Path(args.spec)]
+    try:
+        spec, base = (load_deck_spec if is_deck else load_spec)(args.spec)
+    except BuildError:
+        return inputs
+    model, profile = spec.get("model"), spec.get("profile")
+    if isinstance(model, (str, Path)) and str(model) and "\0" not in str(model):
+        inputs.append(base / str(model))
+    if isinstance(profile, (str, Path)) and str(profile) not in ("", "default") and "\0" not in str(profile):
+        inputs.append(base / str(profile))
+    return inputs
+
+
 def _build(args) -> int:
-    if spec_kind(args.spec) == "deck":
+    is_deck = spec_kind(args.spec) == "deck"
+    _refuse_output(args.output, _build_inputs(args, is_deck), a_file=True)
+    if is_deck:
         deck = build_deck(args.spec, args.output)
         for warning in deck.warnings:
             print("WARNING " + warning)
@@ -287,6 +329,7 @@ def _write(output: str | None, content: str) -> None:
 
 
 def _review(args) -> int:
+    _refuse_output(args.output, [args.document, args.rubric, args.judgments], ReviewError)
     rubric = load_rubric(args.rubric)
     judgments = load_judgments(args.judgments) if args.judgments else None
     result = review_document(args.document, rubric, judgments)
@@ -296,6 +339,7 @@ def _review(args) -> int:
 
 
 def _text(args) -> int:
+    _refuse_output(args.output, [args.document], ReviewError)
     _write(args.output, deck_text(args.document) if _is_deck(args.document) else document_text(args.document))
     return 0
 

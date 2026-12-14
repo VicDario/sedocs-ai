@@ -9,7 +9,7 @@ from pptx.oxml.ns import qn
 from pptx.shapes.graphfrm import GraphicFrame
 from pptx.shapes.placeholder import PlaceholderPicture
 
-from .docinfo import DocumentError
+from .docinfo import DocumentError, reading
 
 EMU_PER_INCH = 914400
 BEYOND_TOLERANCE = int(0.02 * EMU_PER_INCH)     # a shape may stick out of the slide by this much
@@ -203,6 +203,11 @@ def _size_label(width: int, height: int) -> str:
 
 def inspect_deck(path: str | Path) -> dict:
     deck = open_deck(path)
+    with reading(path, "a PowerPoint presentation"):
+        return _inspect(deck)
+
+
+def _inspect(deck) -> dict:
     width, height = deck.slide_width or 0, deck.slide_height or 0
     slides, dense, problems = [], [], []
     pictures = tables = 0
@@ -260,12 +265,14 @@ def _slide_lines(slide) -> list[str]:
 
 def deck_text(path: str | Path) -> str:
     """The deck as plain text in reading order: '## Slide N: Title', its text, list items, rows with cells split by ' | '."""
-    blocks = []
-    for number, slide in enumerate(open_deck(path).slides, start=1):
-        title = _slide_title(slide)
-        lines = [f"## Slide {number}: {title}" if title else f"## Slide {number}"] + _slide_lines(slide)
-        notes = _notes(slide)
-        if notes:
-            lines += ["", "Notes: " + notes[0]] + notes[1:]
-        blocks.append("\n".join(lines))
-    return "\n\n".join(blocks) + "\n"
+    deck = open_deck(path)
+    with reading(path, "a PowerPoint presentation"):
+        blocks = []
+        for number, slide in enumerate(deck.slides, start=1):
+            title = _slide_title(slide)
+            lines = [f"## Slide {number}: {title}" if title else f"## Slide {number}"] + _slide_lines(slide)
+            notes = _notes(slide)
+            if notes:
+                lines += ["", "Notes: " + notes[0]] + notes[1:]
+            blocks.append("\n".join(lines))
+        return "\n\n".join(blocks) + "\n"

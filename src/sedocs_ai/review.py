@@ -10,7 +10,7 @@ import yaml
 from docx.oxml.ns import qn
 
 from . import i18n
-from .docinfo import DocumentError, inspect_docx, open_docx
+from .docinfo import DocumentError, inspect_docx, open_docx, reading
 from .yamlfile import parse
 
 HEADING = re.compile(r"(Heading|Ttulo|Titre|berschrift)\s?(\d)")
@@ -113,9 +113,15 @@ def _typed_captions(doc) -> list[dict]:
 
 def document_text(docx_path) -> str:
     """The document as plain text in reading order: Markdown headings, list items, rows with cells split by ' | '."""
+    document = _open(docx_path)
+    try:
+        with reading(docx_path, "a Word document"):
+            blocks = _blocks(document)
+    except DocumentError as exc:
+        raise ReviewError(str(exc)) from exc
     lines: list[str] = []
     previous = ""
-    for kind, text, level in _blocks(_open(docx_path)):
+    for kind, text, level in blocks:
         if kind == "heading":
             if lines:
                 lines.append("")
@@ -314,10 +320,11 @@ class _Facts:
         document = _open(path)
         try:
             self.info = inspect_docx(path)
-        except Exception as exc:
-            raise ReviewError(f"{path} cannot be read as a Word document") from exc
-        self.typed = _typed_captions(document)
-        blocks = _blocks(document)
+            with reading(path, "a Word document"):
+                self.typed = _typed_captions(document)
+                blocks = _blocks(document)
+        except DocumentError as exc:
+            raise ReviewError(str(exc)) from exc
         self.plain = fold("\n".join(text for _, text, _ in blocks))
         self.name = Path(str(path)).name
 
