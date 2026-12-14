@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from importlib import resources
 from pathlib import Path
@@ -96,7 +97,10 @@ def _init(args) -> int:
     target = Path(args.directory)
     templates = resources.files("sedocs_ai") / "templates"
     names = ("project.yaml", "document.yaml")
-    written = []
+    # the first match is the setting; a comment after it also reads "language: en or es"
+    texts = {name: (templates / name).read_text(encoding="utf-8").replace("language: en", f"language: {args.lang}", 1)
+             for name in names}
+    before: dict[Path, bytes | None] = {}      # what each file written held, to put it back if a later one fails
     destination = target
     try:
         target.mkdir(parents=True, exist_ok=True)
@@ -106,13 +110,21 @@ def _init(args) -> int:
             return 1
         for name in names:
             destination = target / name
-            # the first match is the setting; a comment after it also reads "language: en or es"
-            text = (templates / name).read_text(encoding="utf-8").replace("language: en", f"language: {args.lang}", 1)
-            destination.write_text(text, encoding="utf-8")
-            written.append(str(destination))
+            held = destination.read_bytes() if destination.is_file() else None
+            destination.write_text(texts[name], encoding="utf-8")
+            before[destination] = held
     except OSError as exc:
+        for path, held in before.items():
+            try:
+                if held is None:
+                    path.resolve().unlink()     # the file itself: a link that pointed to it stays as it was
+                else:
+                    path.write_bytes(held)
+            except OSError:
+                pass
         print(f"error: cannot write {destination}: {exc.strerror or exc}", file=sys.stderr)
         return 1
+    written = [str(path) for path in before]
     print("created " + " and ".join(written))
     print("next: fill in the model, then run 'sedocs check project.yaml' and 'sedocs build document.yaml'")
     return 0
@@ -219,12 +231,25 @@ def _refuse_output(output: str | None, inputs, error=BuildError, a_file: bool = 
     if not output:
         return
     target = Path(output)
-    if a_file and target.exists() and not target.is_file():
+    try:
+        there, regular = target.exists(), target.is_file()
+    except OSError as exc:                  # a name the system cannot hold, for one
+        raise error(f"cannot write {output}: {exc.strerror or exc}") from exc
+    if a_file and there and not regular:
         raise error(f"the output is not a regular file: {output}")
     resolved = _resolved(target)
     for path in inputs:
-        if path and resolved is not None and _resolved(Path(str(path))) == resolved:
+        if path and ((resolved is not None and _resolved(Path(str(path))) == resolved) or _same_file(target, path)):
             raise error(f"the output file is also an input: {output}")
+
+
+def _same_file(one, other) -> bool:
+    """True when two names that exist lead to one file: a second name given to it (a hard link) resolves to
+    itself, and only the file system knows it is the same file."""
+    try:
+        return os.path.samefile(one, other)
+    except (OSError, ValueError):
+        return False
 
 
 def _resolved(path: Path) -> Path | None:

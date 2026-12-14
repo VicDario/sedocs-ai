@@ -224,6 +224,9 @@ class _Builder:
     def build(self) -> BuildReport:
         template = self.profile["template"]
         try:
+            if template:
+                with open(template, "rb"):      # the library hides why a file cannot be opened; this says it
+                    pass
             self.doc = docx.Document(str(template)) if template else docx.Document()
         except OSError as exc:
             raise BuildError(f"profile.template: cannot read {Path(template).name}: {exc.strerror or exc}") from exc
@@ -659,8 +662,8 @@ class _Builder:
             raise BuildError(f"table '{value['title']}': unknown key(s) {', '.join(sorted(unknown))}")
         widths, columns = value.get("widths"), value["columns"]
         if widths is not None:
-            shares = [_share(w) for w in widths] if isinstance(widths, list) else []
-            if not isinstance(columns, list) or len(shares) != len(columns) or None in shares:
+            shares = [_share(w) for w in widths] if isinstance(widths, list) else None
+            if shares is None or not isinstance(columns, list) or len(shares) != len(columns) or None in shares:
                 raise BuildError(f"{self._where}: 'widths' is one positive number per column")
             widths = shares
         self._check_cells(columns, value.get("rows"))
@@ -715,7 +718,7 @@ class _Builder:
             if isinstance(value, bool) or not isinstance(value, (int, float, str)):
                 raise ValueError
             size = float(value)
-        except ValueError:
+        except (ValueError, OverflowError):
             raise BlockError(f"'width_in' must be a number of inches, 0.01 or more, found {kind_of(value)}") from None
         if not size >= 0.01:
             raise BlockError(f"'width_in' must be a number of inches, 0.01 or more, found {size:g}")
@@ -1185,7 +1188,7 @@ def _share(value) -> float | None:
         return None
     try:
         number = float(value)
-    except ValueError:
+    except (ValueError, OverflowError):     # text that is not a number, or an integer beyond the largest number
         return None
     return number if math.isfinite(number) and number > 0 else None
 

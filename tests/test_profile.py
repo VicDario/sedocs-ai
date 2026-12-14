@@ -306,3 +306,30 @@ def test_a_text_setting_written_as_a_number_is_read_as_its_text(tmp_path):
     assert (profile["name"], profile["content_marker"]) == ("2026", "5")
     with pytest.raises(ProfileError, match=r"^name must be text, found: true or false"):
         load_profile({"name": True}, tmp_path)
+
+
+# ---------------------------------------------------------------------- numbers too large to write down
+HUGE = int("f" * 5000, 16)              # more digits than Python turns into text
+
+
+@pytest.mark.parametrize("sections, start", [
+    ({"page": {"margin_cm": HUGE}}, "page.margin_cm must be a number"),
+    ({"page": {"margin_cm": 10 ** 400}}, "page.margin_cm must be a number"),
+    ({"slides": {"font_size": -HUGE}}, "slides.font_size must be a size in points"),
+    ({"colors": {"accent": HUGE}}, "colors.accent must be six hexadecimal digits"),
+    ({"fonts": {"body": HUGE}}, "fonts.body must be the name of a font"),
+    ({"toc": HUGE}, "toc must be true or false"),
+    ({"captions": {"source_line": HUGE}}, "captions.source_line must be true, false or the text of the line"),
+])
+def test_a_number_too_large_to_write_down_is_named_in_a_short_message(tmp_path, sections, start):
+    message = said(tmp_path, **sections)
+    assert message.startswith(start) and len(message) < 200 and "\n" not in message
+
+
+def test_a_text_setting_written_as_a_number_too_large_to_write_down_is_refused(tmp_path):
+    assert said(tmp_path, name=HUGE).startswith("name must be text") and len(said(tmp_path, name=HUGE)) < 200
+
+
+@pytest.mark.parametrize("settings", [{"template": 5}, {"cover": {"logo": 5}}])
+def test_a_file_written_as_a_number_is_looked_for_under_that_name(tmp_path, settings):
+    assert said(tmp_path, **settings) == f"file named in the profile not found: {tmp_path / '5'}"

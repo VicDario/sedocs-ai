@@ -1,4 +1,5 @@
 """Reading a file that opens but is damaged inside, and the paths of the command line (an output that is an input)."""
+import os
 import io
 import shutil
 import zipfile
@@ -353,3 +354,30 @@ def test_preview_out_dir_with_a_name_the_system_cannot_hold_is_a_preview_error(t
     assert main(["preview", str(path), "--out-dir", str(tmp_path / ("n" * 300))]) == 1
     printed = capsys.readouterr()
     assert printed.err.startswith("error: cannot use ") and printed.err.count("\n") == 1
+
+
+@pytest.mark.parametrize("make, name", [(document_spec, "long.docx"), (deck_spec, "long.pptx")])
+def test_build_to_a_name_the_system_cannot_hold_ends_with_one_error_line(tmp_path, capsys, make, name):
+    output = tmp_path / ("n" * 300 + name)
+    assert main(["build", str(make(tmp_path)), "-o", str(output)]) == 1
+    assert refused(capsys, output).startswith("error: cannot write ")
+
+
+@pytest.mark.parametrize("make", [document_spec, deck_spec])
+def test_build_refuses_an_output_that_is_the_same_file_as_an_input_under_another_name(tmp_path, capsys, make):
+    spec = make(tmp_path)
+    original = spec.read_bytes()
+    linked = tmp_path / "other-name.out"
+    os.link(spec, linked)
+    assert main(["build", str(spec), "-o", str(linked)]) == 1
+    assert refused(capsys, spec, original) == f"error: the output file is also an input: {linked}"
+
+
+def test_build_refuses_an_output_that_is_the_model_or_the_profile_a_deck_names(tmp_path, capsys):
+    (tmp_path / "project.yaml").write_bytes((EXAMPLE / "project.yaml").read_bytes())
+    write_yaml(tmp_path / "house.yaml", {"fonts": {"body": "Calibri"}})
+    spec = deck_spec(tmp_path, model="project.yaml", profile="house.yaml")
+    for name in ("project.yaml", "house.yaml"):
+        original = (tmp_path / name).read_bytes()
+        assert main(["build", str(spec), "-o", str(tmp_path / name)]) == 1
+        assert refused(capsys, tmp_path / name, original) == f"error: the output file is also an input: {tmp_path / name}"

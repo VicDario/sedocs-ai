@@ -119,3 +119,27 @@ def test_tabs_and_line_breaks_in_a_model_are_kept(tmp_path):
     path.write_text('project: {name: P}\nactors: [{id: a, name: "Front\\tdesk", description: "one\\ntwo"}]\n', encoding="utf-8")
     actor = load_project(path).actors[0]
     assert (actor["name"], actor["description"]) == ("Front\tdesk", "one\ntwo")
+
+
+# ---------------------------------------------------------------------- anchors and aliases
+LAYERS = "\n".join(["a0: &a0 [hi, hi]"] + [f"a{i}: &a{i} [*a{i - 1}, *a{i - 1}]" for i in range(1, 40)]) + "\n"
+
+
+@pytest.mark.parametrize("extra, reason", [
+    ("notes: &x [*x]\n", "a value refers to itself"),
+    ("notes: &x {again: {and_again: *x}}\n", "a value refers to itself"),
+    (LAYERS, "the values repeat one another too many times"),
+])
+def test_values_that_refer_to_themselves_or_repeat_without_end_are_a_model_error(tmp_path, extra, reason):
+    path = tmp_path / "project.yaml"
+    path.write_text("project: {name: P}\n" + extra, encoding="utf-8")
+    with pytest.raises(ModelError) as raised:
+        load_project(path)
+    assert str(raised.value).startswith(f"{path} is not valid YAML: {reason}")
+
+
+def test_a_value_written_once_and_used_several_times_is_still_read(tmp_path):
+    path = tmp_path / "project.yaml"
+    path.write_text("project: {name: P}\nactors:\n  - &desk {id: desk, name: Front desk}\n  - {id: vet, name: Vet}\n"
+                    "shared: [*desk, *desk, [*desk, *desk]]\n", encoding="utf-8")
+    assert load_project(path).data["shared"][2][1]["name"] == "Front desk"

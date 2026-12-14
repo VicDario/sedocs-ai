@@ -64,7 +64,7 @@ def _is_place(value) -> bool:
         return False
     try:
         number = float(value)
-    except ValueError:
+    except (ValueError, OverflowError):     # text that is not a number, or an integer beyond the largest number
         return False
     return math.isfinite(number) and abs(number) <= _FAR
 
