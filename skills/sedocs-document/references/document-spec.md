@@ -27,6 +27,8 @@ sections:
 
 Text holds tabs and line breaks but no other control character (a form feed left by text copied from a PDF, a NUL): the build stops and names where it is, for example `sections[0].content[2]`.
 
+A value that is shown (a cover field, a heading, a paragraph, a list item, a table cell, a column heading, a title) is text, a number or a date; `true`, `false`, a list or a mapping there stops the build with the place of the value. An empty table cell stays empty and an optional cover field left empty is left out. `sources`, `authors`, `sections`, `content`, `bullets`, `numbered`, `columns` and `rows` are lists. A figure file is a picture Word can hold (PNG or JPEG), and `width_in` is 0.01 or more.
+
 ## Content blocks
 
 A block is plain text (a paragraph) or a mapping with one key.
@@ -102,6 +104,14 @@ cover: {enabled: auto, logo: null}   # auto: built-in cover unless a template is
 toc: false
 slides: {size: "16:9", font_size: 20, min_font_size: 14, table_font_size: 16, min_table_font_size: 10}   # read by decks only
 ```
+
+Every setting is checked when the profile is read, and a wrong one stops the build with its name (`page.margin_cm`, `colors.accent`):
+
+- Sizes in points: `fonts.size`, `captions.size` and `tables.font_size` from 4 to 72; the `slides` sizes from 6 to 120.
+- Numbers: `page.margin_cm` 0 to 10, `paragraph.line_spacing` 0.5 to 5, `paragraph.space_after` 0 to 200, `tables.wide_percent` 0 to 100, `figures.max_width_in` and `max_height_in` 0.1 to 100.
+- A colour is six hexadecimal digits in quotes, with or without a leading `#`.
+- `headings.numbered`, `tables.justify_wide`, `citations.word_fields` and `toc` are `true` or `false`; `cover.enabled` also takes `auto`.
+- `template` is a `.docx` file and `cover.logo` a PNG or JPEG file.
 
 ## Templates of an organisation
 

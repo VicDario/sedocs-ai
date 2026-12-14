@@ -1,7 +1,7 @@
 {
   "name": "sedocs-ai",
   "description": "Skills that build software engineering documents (requirements, use cases, UML diagrams, Word documents, slide decks) from a single project model, using the sedocs command-line tool.",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "author": { "name": "VicDario" },
   "homepage": "https://github.com/VicDario/sedocs-ai",
   "repository": "https://github.com/VicDario/sedocs-ai",

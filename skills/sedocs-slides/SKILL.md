@@ -4,7 +4,7 @@ description: "Trigger: slide deck, slides, presentation, PowerPoint, pptx, kicko
 license: Apache-2.0
 metadata:
   author: "VicDario"
-  version: "0.6.0"
+  version: "0.6.1"
 ---
 
 ## Activation Contract

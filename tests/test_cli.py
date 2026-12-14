@@ -255,3 +255,29 @@ def test_render_refuses_a_width_that_is_not_positive(tmp_path, capsys, width):
     assert main(["render", "usecase", str(EXAMPLE / "project.yaml"), "-o", str(tmp_path / "u.png"), "--width", width]) == 1
     assert capsys.readouterr().err == "error: --width is a number of pixels, 1 or more\n"
     assert list(tmp_path.iterdir()) == []
+
+
+# ---------------------------------------------------------------------- forms that 0.6.0 took and still mean the same
+def test_a_saved_use_case_diagram_keeps_the_loose_forms_it_took(tmp_path, capsys):
+    import datetime
+
+    model = model_with_diagram(tmp_path, module="M1", title=datetime.date(2027, 1, 4), positions={"UC-1.01": ["640", "300"]},
+                               neighbors=0, show_ids=1)
+    assert main(["check", str(model)]) == 0
+    assert main(["render", "usecase", str(model), "--diagram-id", "U1", "-o", str(tmp_path / "u.svg")]) == 0
+    assert "2027-01-04" in (tmp_path / "u.svg").read_text(encoding="utf-8")
+    exact = model_with_diagram(tmp_path, module="M1", title="2027-01-04", positions={"UC-1.01": [640, 300]}, neighbors=False, show_ids=True)
+    assert main(["render", "usecase", str(exact), "--diagram-id", "U1", "-o", str(tmp_path / "v.svg")]) == 0
+    assert (tmp_path / "u.svg").read_text(encoding="utf-8") == (tmp_path / "v.svg").read_text(encoding="utf-8")
+
+
+def test_the_width_of_a_png_does_not_matter_for_an_svg(tmp_path, capsys):
+    assert main(["render", "usecase", str(EXAMPLE / "project.yaml"), "-o", str(tmp_path / "u.svg"), "--width", "0"]) == 0
+    assert (tmp_path / "u.svg").exists()
+
+
+def test_init_writes_through_a_link_to_a_file_that_does_not_exist_yet(tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "project.yaml").symlink_to(tmp_path / "elsewhere.yaml")
+    assert main(["init", str(tmp_path / "docs")]) == 0
+    assert "project:" in (tmp_path / "elsewhere.yaml").read_text(encoding="utf-8")

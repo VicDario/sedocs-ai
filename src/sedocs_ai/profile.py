@@ -60,8 +60,7 @@ RANGES = {
 }
 COLORS = ("accent", "header_text", "label_fill", "border", "muted")
 TEXTS = (("name",), ("language",), ("content_marker",), ("template",), ("cover", "logo"))
-SWITCHES = (("headings", "numbered"), ("captions", "source_line"), ("tables", "justify_wide"),
-            ("citations", "word_fields"), ("toc",))
+SWITCHES = (("headings", "numbered"), ("tables", "justify_wide"), ("citations", "word_fields"), ("toc",))
 HEX_COLOR = re.compile(r"#?([0-9A-Fa-f]{6})")
 
 
@@ -91,6 +90,11 @@ def _usable_number(value, low, high) -> bool:
     return low <= value <= high
 
 
+def _is_switch(value) -> bool:
+    """True or false, also in the forms that have always been read as one: 0, 1 and a setting left empty."""
+    return isinstance(value, bool) or value is None or (isinstance(value, int) and value in (0, 1))
+
+
 def _check_values(profile: dict) -> None:
     """Every setting of DEFAULT has the kind of value the builders need; the colours are normalised."""
     for (section, key), (low, high, what) in RANGES.items():
@@ -99,6 +103,8 @@ def _check_values(profile: dict) -> None:
             raise ProfileError(f"{section}.{key} must be {what}, {low} or more and {high} at most, found: {_found(value)}")
     for key in COLORS:
         value = profile["colors"][key]
+        if isinstance(value, int) and not isinstance(value, bool) and 100000 <= value <= 999999:
+            value = str(value)              # six decimal digits written without quotes: the digits are all there
         found = HEX_COLOR.fullmatch(value) if isinstance(value, str) else None
         if not found:
             raise ProfileError(f"colors.{key} must be six hexadecimal digits such as 374151 "
@@ -108,15 +114,26 @@ def _check_values(profile: dict) -> None:
     if not isinstance(body, str) or not body.strip():
         raise ProfileError(f"fonts.body must be the name of a font, found: {_found(body)}")
     for path in TEXTS:
-        value = profile[path[0]] if len(path) == 1 else profile[path[0]][path[1]]
-        if value is not None and not isinstance(value, str):
+        holder, key = (profile, path[0]) if len(path) == 1 else (profile[path[0]], path[1])
+        value = holder[key]
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            holder[key] = str(value)        # a name that is a number, written without quotes
+        elif value is not None and not isinstance(value, str):
             raise ProfileError(f"{'.'.join(path)} must be text, found: {_found(value)}")
     for path in SWITCHES:
-        value = profile[path[0]] if len(path) == 1 else profile[path[0]][path[1]]
-        if not isinstance(value, bool):
-            raise ProfileError(f"{'.'.join(path)} must be true or false, found: {_found(value)}")
+        holder, key = (profile, path[0]) if len(path) == 1 else (profile[path[0]], path[1])
+        if not _is_switch(holder[key]):
+            raise ProfileError(f"{'.'.join(path)} must be true or false, found: {_found(holder[key])}")
+        holder[key] = bool(holder[key])
+    line = profile["captions"]["source_line"]
+    if _is_switch(line):
+        profile["captions"]["source_line"] = bool(line)
+    elif not isinstance(line, str):
+        raise ProfileError(f"captions.source_line must be true, false or the text of the line, found: {_found(line)}")
     enabled = profile["cover"]["enabled"]
-    if enabled != "auto" and not isinstance(enabled, bool):
+    if _is_switch(enabled):
+        profile["cover"]["enabled"] = bool(enabled)
+    elif enabled != "auto":
         raise ProfileError(f"cover.enabled must be true, false or 'auto', found: {_found(enabled)}")
 
 

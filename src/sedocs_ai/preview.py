@@ -24,7 +24,7 @@ def docx_to_pdf(docx_path: str | Path, out_dir: str | Path) -> Path:
     try:
         out_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:      # an existing file, a file in the way, no permission
-        reason = "it is a file, not a folder" if out_dir.is_file() else exc.strerror or str(exc)
+        reason = "it is a file, not a folder" if isinstance(exc, FileExistsError) else exc.strerror or str(exc)
         raise PreviewError(f"cannot use {out_dir} as the output folder: {reason}") from exc
     pdf = out_dir / (docx_path.stem + ".pdf")
     pdf.unlink(missing_ok=True)          # a PDF from an earlier run must not pass for this one

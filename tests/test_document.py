@@ -613,3 +613,19 @@ def test_a_block_that_is_not_text_or_a_mapping_is_named_without_python_data(tmp_
     assert said == "section 'Scope': every content block is text or a mapping with one key, found a list"
     said = build_error(tmp_path, lambda s: s["sections"][0]["content"].append({"paragraph": "x", "bullets": ["y"]}))
     assert said == "section 'Scope': every content block is text or a mapping with one key, found a mapping with 2 keys"
+
+
+def test_table_widths_written_as_quoted_numbers_are_read_as_numbers(tmp_path):
+    def grid(widths) -> list[int]:
+        spec = base_spec()
+        spec["sections"] = [{"heading": "Scope", "content": [hand_table(widths=widths)]}]
+        spec.pop("sources")
+        document = docx.Document(str(build_document(write_spec(tmp_path, spec), tmp_path / "out.docx").output))
+        return [int(col.get(qn("w:w"))) for col in document.tables[0]._tbl.tblGrid.iter(qn("w:gridCol"))]
+    assert grid(["30", "70"]) == grid([30, 70]) and grid(["1e-3", 0.003]) == grid([1, 3])
+
+
+def test_a_source_line_given_as_text_in_the_profile_is_written_under_a_table(tmp_path):
+    spec = base_spec()
+    spec["profile"] = {"captions": {"source_line": "Source: Harbor Clinic"}}
+    assert "Source: Harbor Clinic" in body_text(build_document(write_spec(tmp_path, spec), tmp_path / "out.docx").output)

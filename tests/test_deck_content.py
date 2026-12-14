@@ -369,3 +369,10 @@ def test_the_columns_of_a_table_are_still_drawn_at_their_widths(tmp_path):
     frame = tables(prs.slides[1])[0]
     assert [column.width / frame.width for column in frame.table.columns] == pytest.approx([0.3, 0.2, 0.5], abs=0.005)
     assert sum(column.width for column in frame.table.columns) == frame.width
+
+
+def test_a_picture_whose_header_claims_an_enormous_size_is_refused(tmp_path):
+    (tmp_path / "huge.png").write_bytes(b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">IIBBBBB", 100000, 100000, 8, 2, 0, 0, 0))
+                                        + png_chunk(b"IDAT", zlib.compress(b"\x00\xff\x00\x00")) + png_chunk(b"IEND", b""))
+    said = error(tmp_path, [{"title": "Screen", "figure": {"path": "huge.png"}}])
+    assert said.endswith("huge.png is not a picture PowerPoint can hold (use PNG or JPEG)")
