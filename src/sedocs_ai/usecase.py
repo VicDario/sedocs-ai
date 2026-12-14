@@ -7,6 +7,7 @@ not repeat the actors it inherits from its parent. Positions can be overridden p
 """
 from __future__ import annotations
 
+import datetime
 import math
 
 from . import i18n
@@ -57,6 +58,17 @@ def _is_id(value) -> bool:
     return isinstance(value, (str, int)) and not isinstance(value, bool)
 
 
+def _is_place(value) -> bool:
+    """A coordinate: a number, or text that reads as one, within reach of a drawing."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return False
+    try:
+        number = float(value)
+    except ValueError:
+        return False
+    return math.isfinite(number) and abs(number) <= _FAR
+
+
 def options_problem(options: dict) -> str | None:
     """What is wrong with the options of a use case diagram, as one sentence; None when they can be drawn.
     The ids they name are looked up later, against the model."""
@@ -68,18 +80,19 @@ def options_problem(options: dict) -> str | None:
     chosen = options.get("use_cases")
     if chosen is not None and not (isinstance(chosen, list) and all(_is_id(item) for item in chosen)):
         return "'use_cases' is a list of use case ids"
-    if options.get("title") is not None and not isinstance(options["title"], (str, int, float)):
+    title = options.get("title")
+    if title is not None and (isinstance(title, bool) or not isinstance(title, (str, int, float, datetime.date))):
         return "'title' is text"
     for flag in ("neighbors", "show_ids"):
-        if options.get(flag) is not None and not isinstance(options[flag], bool):
+        value = options.get(flag)
+        if value is not None and not (isinstance(value, bool) or (isinstance(value, int) and value in (0, 1))):
             return f"'{flag}' is true or false"
     positions = options.get("positions")
     if positions is not None:
         if not isinstance(positions, dict) or not all(isinstance(key, str) for key in positions):
             return "'positions' maps the id of a use case or an actor to two numbers [x, y]"
         for element, place in positions.items():
-            if not (isinstance(place, (list, tuple)) and len(place) == 2 and all(
-                    isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n) and abs(n) <= _FAR for n in place)):
+            if not (isinstance(place, (list, tuple)) and len(place) == 2 and all(_is_place(n) for n in place)):
                 return f"positions: '{element}' needs two numbers [x, y], found {place!r}"
     return None
 

@@ -89,7 +89,7 @@ def test_a_slide_size_message_keeps_its_start_and_adds_the_top(tmp_path):
 
 # ---------------------------------------------------------------- colours
 @pytest.mark.parametrize("name", list(DEFAULT["colors"]))
-@pytest.mark.parametrize("value", ["red", "abc", "#abc", "37415", "3741511", "#", "", 374151, ["374151"], None, True, "37 415"])
+@pytest.mark.parametrize("value", ["red", "abc", "#abc", "37415", "3741511", "#", "", 37415, ["374151"], None, True, "37 415"])
 def test_a_colour_that_is_not_six_hexadecimal_digits_names_the_setting(tmp_path, name, value):
     message = said(tmp_path, colors={name: value})
     assert message.startswith(f"colors.{name} must be six hexadecimal digits")
@@ -113,9 +113,9 @@ def test_the_body_font_is_a_name(tmp_path, value):
 
 
 @pytest.mark.parametrize("settings, name", [
-    ({"name": 5}, "name"), ({"name": []}, "name"), ({"language": 5}, "language"), ({"language": ["es"]}, "language"),
-    ({"content_marker": 5}, "content_marker"), ({"template": 5}, "template"), ({"template": ["a.docx"]}, "template"),
-    ({"cover": {"logo": 5}}, "cover.logo"), ({"cover": {"logo": {}}}, "cover.logo"),
+    ({"name": True}, "name"), ({"name": []}, "name"), ({"language": ["es"]}, "language"),
+    ({"content_marker": {"a": 1}}, "content_marker"), ({"template": False}, "template"), ({"template": ["a.docx"]}, "template"),
+    ({"cover": {"logo": True}}, "cover.logo"), ({"cover": {"logo": {}}}, "cover.logo"),
 ])
 def test_a_setting_that_holds_text_must_hold_text(tmp_path, settings, name):
     message = said(tmp_path, **settings)
@@ -130,21 +130,21 @@ def test_text_settings_may_be_left_empty_where_they_are_empty_by_default(tmp_pat
 
 # ---------------------------------------------------------------- true or false
 @pytest.mark.parametrize("section, key", [
-    ("headings", "numbered"), ("captions", "source_line"), ("tables", "justify_wide"), ("citations", "word_fields"),
+    ("headings", "numbered"), ("tables", "justify_wide"), ("citations", "word_fields"),
 ])
-@pytest.mark.parametrize("value", ["no", "yes", "false", 0, 1, None, [], {}, "True"])
+@pytest.mark.parametrize("value", ["no", "yes", "false", 2, -1, 0.5, [], {}, "True"])
 def test_a_true_or_false_setting_must_be_true_or_false(tmp_path, section, key, value):
     message = said(tmp_path, **{section: {key: value}})
     assert message.startswith(f"{section}.{key} must be true or false")
     assert not PYTHON_DATA.search(message)
 
 
-@pytest.mark.parametrize("value", ["no", 0, None, []])
+@pytest.mark.parametrize("value", ["no", 2, []])
 def test_the_table_of_contents_must_be_true_or_false(tmp_path, value):
     assert said(tmp_path, toc=value).startswith("toc must be true or false")
 
 
-@pytest.mark.parametrize("value", ["yes", "Auto", 1, None, []])
+@pytest.mark.parametrize("value", ["yes", "Auto", 2, []])
 def test_the_cover_switch_is_true_false_or_auto(tmp_path, value):
     assert said(tmp_path, cover={"enabled": value}).startswith("cover.enabled must be true, false or 'auto'")
 
@@ -270,3 +270,39 @@ def test_the_examples_still_build_with_their_profile(tmp_path):
             shutil.copy(item, tmp_path / item.name)
     assert build_document(tmp_path / "document.yaml", tmp_path / "out.docx").output.is_file()
     assert build_deck(tmp_path / "deck.yaml", tmp_path / "out.pptx").output.is_file()
+
+
+# ---------------------------------------------------------------------- forms that 0.6.0 took and still mean the same
+@pytest.mark.parametrize("line", [True, False, "own", "Source: Harbor Clinic"])
+def test_the_source_line_of_captions_is_true_false_or_its_text(tmp_path, line):
+    assert load_profile({"captions": {"source_line": line}}, tmp_path)["captions"]["source_line"] == line
+
+
+@pytest.mark.parametrize("line", [["a"], {"a": 1}, 5, 2.5])
+def test_a_source_line_of_another_kind_names_the_setting(tmp_path, line):
+    with pytest.raises(ProfileError, match=r"^captions\.source_line must be true, false or the text of the line, found: "):
+        load_profile({"captions": {"source_line": line}}, tmp_path)
+
+
+def test_a_colour_of_six_decimal_digits_may_be_written_without_quotes(tmp_path):
+    assert load_profile({"colors": {"accent": 374151}}, tmp_path)["colors"]["accent"] == "374151"
+    for number in (37415, 3741510, 0, -374151):         # not six digits: the reader of the file has lost the zeros
+        with pytest.raises(ProfileError, match=r"^colors\.accent must be six hexadecimal digits"):
+            load_profile({"colors": {"accent": number}}, tmp_path)
+
+
+@pytest.mark.parametrize("given, meant", [(0, False), (1, True), (None, False), (True, True), (False, False)])
+def test_a_switch_written_as_zero_one_or_left_empty_keeps_its_meaning(tmp_path, given, meant):
+    profile = load_profile({"headings": {"numbered": given}, "toc": given, "tables": {"justify_wide": given},
+                            "cover": {"enabled": given}}, tmp_path)
+    assert (profile["headings"]["numbered"], profile["toc"], profile["tables"]["justify_wide"], profile["cover"]["enabled"]) == (meant,) * 4
+    for wrong in ("no", 2, [True]):
+        with pytest.raises(ProfileError, match=r"^headings\.numbered must be true or false"):
+            load_profile({"headings": {"numbered": wrong}}, tmp_path)
+
+
+def test_a_text_setting_written_as_a_number_is_read_as_its_text(tmp_path):
+    profile = load_profile({"name": 2026, "content_marker": 5}, tmp_path)
+    assert (profile["name"], profile["content_marker"]) == ("2026", "5")
+    with pytest.raises(ProfileError, match=r"^name must be text, found: true or false"):
+        load_profile({"name": True}, tmp_path)

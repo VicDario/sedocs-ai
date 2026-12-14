@@ -100,7 +100,7 @@ def _init(args) -> int:
     destination = target
     try:
         target.mkdir(parents=True, exist_ok=True)
-        taken = [target / name for name in names if (target / name).exists() or (target / name).is_symlink()]
+        taken = [target / name for name in names if (target / name).exists()]
         if taken and not args.force:         # looked at before anything is written: all the files or none
             print(f"error: {taken[0]} already exists (use --force to overwrite)", file=sys.stderr)
             return 1
@@ -141,7 +141,7 @@ def _render(args) -> int:
     if output.suffix.lower() not in (".svg", ".png"):
         print("error: the output file must end in .svg or .png", file=sys.stderr)
         return 1
-    if args.width < 1:
+    if output.suffix.lower() == ".png" and args.width < 1:
         print("error: --width is a number of pixels, 1 or more", file=sys.stderr)
         return 1
     warnings: list[str] = []

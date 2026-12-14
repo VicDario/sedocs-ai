@@ -346,3 +346,10 @@ def test_preview_out_dir_that_is_a_new_folder_still_works(tmp_path, capsys):
     document = healthy_docx(tmp_path)
     assert main(["preview", str(document), "--out-dir", str(tmp_path / "new" / "pages")]) == 0
     assert (tmp_path / "new" / "pages" / "healthy.pdf").is_file()
+
+
+def test_preview_out_dir_with_a_name_the_system_cannot_hold_is_a_preview_error(tmp_path, capsys):
+    path = healthy_docx(tmp_path)
+    assert main(["preview", str(path), "--out-dir", str(tmp_path / ("n" * 300))]) == 1
+    printed = capsys.readouterr()
+    assert printed.err.startswith("error: cannot use ") and printed.err.count("\n") == 1

@@ -658,10 +658,11 @@ class _Builder:
         if unknown:
             raise BuildError(f"table '{value['title']}': unknown key(s) {', '.join(sorted(unknown))}")
         widths, columns = value.get("widths"), value["columns"]
-        if widths is not None and not (isinstance(widths, list) and isinstance(columns, list) and len(widths) == len(columns)
-                                       and all(isinstance(w, (int, float)) and not isinstance(w, bool)
-                                               and math.isfinite(w) and w > 0 for w in widths)):
-            raise BuildError(f"{self._where}: 'widths' is one positive number per column")
+        if widths is not None:
+            shares = [_share(w) for w in widths] if isinstance(widths, list) else []
+            if not isinstance(columns, list) or len(shares) != len(columns) or None in shares:
+                raise BuildError(f"{self._where}: 'widths' is one positive number per column")
+            widths = shares
         self._check_cells(columns, value.get("rows"))
         self._titled_table(str(value["title"]), columns, value.get("rows") or [], value.get("source"),
                            widths=widths, center=tuple(value.get("center") or ()))
@@ -1175,6 +1176,18 @@ class _Builder:
             anchor.addnext(element)
             anchor = element
         self.body.remove(marker)
+
+
+def _share(value) -> float | None:
+    """A column width as a number, or None when it is not a usable one. Text that reads as a number counts:
+    YAML reads `1e-3` as text, and a quoted width has always been taken."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        number = float(value)
+    except ValueError:
+        return None
+    return number if math.isfinite(number) and number > 0 else None
 
 
 def refuse_unwritable(spec, path: Path) -> None:

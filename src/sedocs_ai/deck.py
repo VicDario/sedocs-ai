@@ -375,8 +375,8 @@ class _Deck:
         try:
             with Image.open(image) as opened:
                 (pixels_w, pixels_h), kind = opened.size, opened.format
-        except (UnidentifiedImageError, OSError, ValueError):
-            kind = None
+        except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
+            kind = None         # not a picture, cut short, or a header that claims a size no picture has
         if kind not in PICTURES:
             raise self._fail(f"{image.name} is not a picture PowerPoint can hold (use PNG or JPEG)")
         self.source.counters["figure"] += 1
