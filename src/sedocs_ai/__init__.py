@@ -1,3 +1,3 @@
 """sedocs-ai: software engineering documents from a single project model."""
 
-__version__ = "0.6.0"
+__version__ = "0.6.1"
