@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
 from pathlib import Path
 
 import docx
@@ -25,12 +26,29 @@ def open_docx(path: str | Path):
         raise DocumentError(f"{target} cannot be read as a Word document") from exc
 
 
+@contextmanager
+def reading(path: str | Path, kind: str):
+    """Wrap the walk through a file that opened: whatever the library raises there means the file is damaged inside."""
+    try:
+        yield
+    except DocumentError:
+        raise
+    except Exception as exc:        # deliberately broad: python-docx, python-pptx and lxml raise a different error for each
+        # kind of damage (missing element, bad number, bad enum, missing key), and none of them is the user's mistake
+        raise DocumentError(f"{path} is damaged: it opens as {kind} but its content cannot be read") from exc
+
+
 def _text(element) -> str:
     return "".join(t.text or "" for t in element.iter(qn("w:t")))
 
 
 def inspect_docx(path: str | Path) -> dict:
     doc = open_docx(path)
+    with reading(path, "a Word document"):
+        return _inspect(doc)
+
+
+def _inspect(doc) -> dict:
     body = list(doc.element.body)
     # Bibliography blocks wrap their paragraphs in a content control: look inside them too.
     flat = []
