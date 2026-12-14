@@ -179,3 +179,79 @@ def test_build_ends_with_one_error_line_for_input_it_cannot_use(tmp_path, capsys
     printed = capsys.readouterr()
     assert printed.out == "" and printed.err.startswith("error: ") and printed.err.count("\n") == 1
     assert not (tmp_path / "out.docx").exists()
+
+
+# ---------------------------------------------------------------------- use case diagrams saved in the model
+def model_with_diagram(tmp_path, **options) -> Path:
+    import yaml
+
+    data = yaml.safe_load((EXAMPLE / "project.yaml").read_text(encoding="utf-8"))
+    data["diagrams"] = list(data["diagrams"]) + [{"id": "U1", **options}]
+    path = tmp_path / "project.yaml"
+    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("options, message", [
+    ({"foo": 1}, "unknown option(s) foo (known: module, use_cases, title, positions, neighbors, show_ids)"),
+    ({"use_cases": 5}, "'use_cases' is a list of use case ids"),
+    ({"use_cases": "UC-1.01"}, "'use_cases' is a list of use case ids"),
+    ({"use_cases": [["UC-1.01"]]}, "'use_cases' is a list of use case ids"),
+    ({"module": ["M1"]}, "'module' is the id of a module"),
+    ({"title": {"a": 1}}, "'title' is text"),
+    ({"neighbors": "no"}, "'neighbors' is true or false"),
+    ({"show_ids": 3}, "'show_ids' is true or false"),
+    ({"positions": [1, 2]}, "'positions' maps the id of a use case or an actor to two numbers [x, y]"),
+    ({"positions": {1: [0, 0]}}, "'positions' maps the id of a use case or an actor to two numbers [x, y]"),
+    ({"positions": {"UC-1.01": [1]}}, "positions: 'UC-1.01' needs two numbers [x, y]"),
+    ({"positions": {"UC-1.01": [float("nan"), 1]}}, "positions: 'UC-1.01' needs two numbers [x, y]"),
+    ({"positions": {"UC-1.01": [float("inf"), 1]}}, "positions: 'UC-1.01' needs two numbers [x, y]"),
+    ({"positions": {"UC-1.01": [1e308, 1e308]}}, "positions: 'UC-1.01' needs two numbers [x, y]"),
+])
+def test_wrong_options_of_a_saved_use_case_diagram_are_errors_of_check_and_of_render(tmp_path, capsys, options, message):
+    model = model_with_diagram(tmp_path, **options)
+    assert main(["check", str(model)]) == 1
+    assert f"diagram 'U1': {message}" in capsys.readouterr().out
+    assert main(["render", "usecase", str(model), "--diagram-id", "U1", "-o", str(tmp_path / "u.svg")]) == 1
+    printed = capsys.readouterr()
+    assert printed.err.startswith("error: ") and printed.err.count("\n") == 1 and not (tmp_path / "u.svg").exists()
+
+
+def test_a_saved_use_case_diagram_with_every_option_still_draws(tmp_path, capsys):
+    model = model_with_diagram(tmp_path, module="M1", title="Scheduling", positions={"UC-1.01": [640, 300]},
+                               neighbors=False, show_ids=True)
+    assert main(["check", str(model)]) == 0
+    assert main(["render", "usecase", str(model), "--diagram-id", "U1", "-o", str(tmp_path / "u.svg")]) == 0
+    assert "Scheduling" in (tmp_path / "u.svg").read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------- init and render: paths and sizes
+def test_init_ends_with_one_error_line_when_the_folder_cannot_be_used(tmp_path, capsys):
+    (tmp_path / "afile").write_text("x", encoding="utf-8")
+    (tmp_path / "taken").mkdir()
+    (tmp_path / "taken" / "project.yaml").mkdir()
+    for arguments in (["init", str(tmp_path / "afile")], ["init", str(tmp_path / "afile" / "sub")],
+                      ["init", str(tmp_path / "taken"), "--force"]):
+        assert main(arguments) == 1
+        printed = capsys.readouterr()
+        assert printed.out == "" and printed.err.startswith("error: cannot write ") and printed.err.count("\n") == 1
+
+
+def test_init_writes_nothing_when_one_of_its_files_exists(tmp_path, capsys):
+    (tmp_path / "document.yaml").write_text("mine", encoding="utf-8")
+    assert main(["init", str(tmp_path)]) == 1
+    assert capsys.readouterr().err == f"error: {tmp_path / 'document.yaml'} already exists (use --force to overwrite)\n"
+    assert not (tmp_path / "project.yaml").exists() and (tmp_path / "document.yaml").read_text(encoding="utf-8") == "mine"
+
+
+def test_init_in_another_language_changes_the_setting_and_not_its_comment(tmp_path):
+    assert main(["init", str(tmp_path), "--lang", "es"]) == 0
+    line = next(line for line in (tmp_path / "project.yaml").read_text(encoding="utf-8").splitlines() if "language:" in line)
+    assert line.split("#")[0].strip() == "language: es" and line.split("#")[1].strip() == "output language: en or es"
+
+
+@pytest.mark.parametrize("width", ["0", "-5"])
+def test_render_refuses_a_width_that_is_not_positive(tmp_path, capsys, width):
+    assert main(["render", "usecase", str(EXAMPLE / "project.yaml"), "-o", str(tmp_path / "u.png"), "--width", width]) == 1
+    assert capsys.readouterr().err == "error: --width is a number of pixels, 1 or more\n"
+    assert list(tmp_path.iterdir()) == []

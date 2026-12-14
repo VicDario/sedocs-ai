@@ -94,17 +94,25 @@ def _parser() -> argparse.ArgumentParser:
 
 def _init(args) -> int:
     target = Path(args.directory)
-    target.mkdir(parents=True, exist_ok=True)
     templates = resources.files("sedocs_ai") / "templates"
+    names = ("project.yaml", "document.yaml")
     written = []
-    for name in ("project.yaml", "document.yaml"):
-        destination = target / name
-        if destination.exists() and not args.force:
-            print(f"error: {destination} already exists (use --force to overwrite)", file=sys.stderr)
+    destination = target
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        taken = [target / name for name in names if (target / name).exists() or (target / name).is_symlink()]
+        if taken and not args.force:         # looked at before anything is written: all the files or none
+            print(f"error: {taken[0]} already exists (use --force to overwrite)", file=sys.stderr)
             return 1
-        text = (templates / name).read_text(encoding="utf-8").replace("language: en", f"language: {args.lang}")
-        destination.write_text(text, encoding="utf-8")
-        written.append(str(destination))
+        for name in names:
+            destination = target / name
+            # the first match is the setting; a comment after it also reads "language: en or es"
+            text = (templates / name).read_text(encoding="utf-8").replace("language: en", f"language: {args.lang}", 1)
+            destination.write_text(text, encoding="utf-8")
+            written.append(str(destination))
+    except OSError as exc:
+        print(f"error: cannot write {destination}: {exc.strerror or exc}", file=sys.stderr)
+        return 1
     print("created " + " and ".join(written))
     print("next: fill in the model, then run 'sedocs check project.yaml' and 'sedocs build document.yaml'")
     return 0
@@ -132,6 +140,9 @@ def _render(args) -> int:
     output = Path(args.output)
     if output.suffix.lower() not in (".svg", ".png"):
         print("error: the output file must end in .svg or .png", file=sys.stderr)
+        return 1
+    if args.width < 1:
+        print("error: --width is a number of pixels, 1 or more", file=sys.stderr)
         return 1
     warnings: list[str] = []
     hint = ""

@@ -48,6 +48,42 @@ class DiagramError(Exception):
     """The requested diagram cannot be built from the model."""
 
 
+# ----------------------------------------------------------------------- options
+OPTIONS = ("module", "use_cases", "title", "positions", "neighbors", "show_ids")
+_FAR = 1_000_000            # a position beyond this is a mistake, and near the largest number it cannot be drawn
+
+
+def _is_id(value) -> bool:
+    return isinstance(value, (str, int)) and not isinstance(value, bool)
+
+
+def options_problem(options: dict) -> str | None:
+    """What is wrong with the options of a use case diagram, as one sentence; None when they can be drawn.
+    The ids they name are looked up later, against the model."""
+    unknown = sorted(str(key) for key in set(options) - set(OPTIONS))
+    if unknown:
+        return f"unknown option(s) {', '.join(unknown)} (known: {', '.join(OPTIONS)})"
+    if options.get("module") is not None and not _is_id(options["module"]):
+        return "'module' is the id of a module"
+    chosen = options.get("use_cases")
+    if chosen is not None and not (isinstance(chosen, list) and all(_is_id(item) for item in chosen)):
+        return "'use_cases' is a list of use case ids"
+    if options.get("title") is not None and not isinstance(options["title"], (str, int, float)):
+        return "'title' is text"
+    for flag in ("neighbors", "show_ids"):
+        if options.get(flag) is not None and not isinstance(options[flag], bool):
+            return f"'{flag}' is true or false"
+    positions = options.get("positions")
+    if positions is not None:
+        if not isinstance(positions, dict) or not all(isinstance(key, str) for key in positions):
+            return "'positions' maps the id of a use case or an actor to two numbers [x, y]"
+        for element, place in positions.items():
+            if not (isinstance(place, (list, tuple)) and len(place) == 2 and all(
+                    isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n) and abs(n) <= _FAR for n in place)):
+                return f"positions: '{element}' needs two numbers [x, y], found {place!r}"
+    return None
+
+
 # ----------------------------------------------------------------------- selection
 def select_use_cases(project: Project, module: str | None = None, ids: list[str] | None = None,
                      neighbors: bool = True) -> list[dict]:
@@ -458,5 +494,8 @@ def render(spec: dict) -> str:
 
 def render_use_case_diagram(project: Project, **options) -> tuple[str, list[str]]:
     """SVG of a use case diagram and the list of layout warnings (lines crossing use cases)."""
+    problem = options_problem(options)
+    if problem:
+        raise DiagramError(problem)
     spec = build_layout(project, **options)
     return render(spec), find_crossings(spec)
