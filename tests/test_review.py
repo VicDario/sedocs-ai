@@ -827,3 +827,15 @@ def test_an_unknown_language_with_a_line_break_is_reported_on_one_line(tmp_path,
     rubric = {"rubric": {"name": "R", "language": "x\ny"}, "criteria": [{"id": "A", "name": "A criterion"}]}
     assert main(_files(tmp_path, rubric)) == 1
     assert "'rubric.language' is en or es, found 'x\\ny'" in _one_error_line(capsys)
+
+
+@pytest.mark.parametrize("load, what", [(review.load_rubric, "rubric"), (review.load_judgments, "judgments")])
+def test_a_rubric_or_judgment_file_that_cannot_be_read_says_so(tmp_path, load, what):
+    path = tmp_path / "odd.yaml"
+    path.write_bytes(b"\xff\xfe\x00criteria")
+    with pytest.raises(ReviewError) as raised:
+        load(path)
+    assert str(raised.value) == f"cannot read the {what} file {path}: it is not a text file"
+    path.write_text("criteria: [unclosed\n", encoding="utf-8")
+    with pytest.raises(ReviewError, match=" is not valid YAML$"):
+        load(path)

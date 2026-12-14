@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import copy
 import math
+import os
 import re
+import stat
 from pathlib import Path
 
 import yaml
@@ -71,7 +73,11 @@ def _found(value) -> str:
     if value is None:
         return "nothing"
     if isinstance(value, (int, float)):
-        return str(value)
+        try:
+            text = str(value)
+        except ValueError:                  # Python does not write out an integer of thousands of digits
+            return "a number too large to write down"
+        return text if len(text) <= 40 else f"a number of {len(text.lstrip('-'))} digits"
     if isinstance(value, str):
         text = value if len(value) <= 40 else value[:37] + "..."
         return f"'{text}'" if text.isprintable() else "text with a character that cannot be shown"
@@ -116,7 +122,7 @@ def _check_values(profile: dict) -> None:
     for path in TEXTS:
         holder, key = (profile, path[0]) if len(path) == 1 else (profile[path[0]], path[1])
         value = holder[key]
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if isinstance(value, float) or (isinstance(value, int) and not isinstance(value, bool) and abs(value) < 10 ** 40):
             holder[key] = str(value)        # a name that is a number, written without quotes
         elif value is not None and not isinstance(value, str):
             raise ProfileError(f"{'.'.join(path)} must be text, found: {_found(value)}")
@@ -157,6 +163,15 @@ def _why_unusable(exc: Exception) -> str:
     return (exc.strerror or "the name cannot be looked up") if isinstance(exc, OSError) else str(exc)
 
 
+def _is_file(path: Path) -> bool:
+    """Whether `path` is a file. A path the system cannot look at (a name too long, for one) raises `OSError` on
+    every version of Python; `Path.is_file` only does so before 3.14."""
+    try:
+        return stat.S_ISREG(os.stat(path).st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+
+
 def load_profile(ref, base_dir: Path) -> dict:
     """`ref` is None or 'default', a path to a profile YAML file, or an inline mapping."""
     profile = copy.deepcopy(DEFAULT)
@@ -168,7 +183,7 @@ def load_profile(ref, base_dir: Path) -> dict:
     else:
         try:
             path = (anchor / str(ref)).resolve()
-            found = path.is_file()
+            found = _is_file(path)
         except (OSError, ValueError) as exc:
             raise ProfileError(f"the profile path cannot be used: {_why_unusable(exc)}") from exc
         if not found:
@@ -192,7 +207,7 @@ def load_profile(ref, base_dir: Path) -> dict:
         if value:
             try:
                 resolved = (anchor / value).resolve()
-                found = resolved.is_file()
+                found = _is_file(resolved)
             except (OSError, ValueError) as exc:
                 raise ProfileError(f"{section if key is None else f'{section}.{key}'}: {_why_unusable(exc)}") from exc
             if not found:

@@ -1,3 +1,4 @@
+import os
 import re
 import struct
 import zlib
@@ -629,3 +630,50 @@ def test_a_source_line_given_as_text_in_the_profile_is_written_under_a_table(tmp
     spec = base_spec()
     spec["profile"] = {"captions": {"source_line": "Source: Harbor Clinic"}}
     assert "Source: Harbor Clinic" in body_text(build_document(write_spec(tmp_path, spec), tmp_path / "out.docx").output)
+
+
+def test_a_spec_whose_sections_refer_to_themselves_is_refused(tmp_path):
+    path = tmp_path / "document.yaml"
+    path.write_text("document: {title: T}\nsections: &all\n  - heading: Scope\n    sections: *all\n", encoding="utf-8")
+    with pytest.raises(BuildError) as raised:
+        build_document(path, tmp_path / "out.docx")
+    assert str(raised.value).startswith(f"{path} is not valid YAML: a value refers to itself")
+    assert not (tmp_path / "out.docx").exists()
+
+
+@pytest.mark.parametrize("widths", [["abc", "1"], ["nan", "1"], ["inf", "1"], ["-1", "1"], ["0", "1"], [10 ** 400, 1], 5, "30 70"])
+def test_table_widths_that_are_not_usable_numbers_are_refused(tmp_path, widths):
+    said = build_error(tmp_path, lambda spec: spec["sections"].append({"heading": "Hours", "content": [hand_table(widths=widths)]}))
+    assert said.endswith("'widths' is one positive number per column")
+
+
+def test_widths_that_are_not_a_list_are_refused_even_for_a_table_without_columns(tmp_path):
+    table = {"table": {"title": "Hours", "columns": [], "rows": [], "widths": 5}}
+    said = build_error(tmp_path, lambda spec: spec["sections"].append({"heading": "Hours", "content": [table]}))
+    assert "\n" not in said and "Traceback" not in said
+
+
+def test_a_template_that_cannot_be_opened_names_the_setting(tmp_path):
+    if os.geteuid() == 0:
+        pytest.skip("the administrator reads every file")
+    template = tmp_path / "house.docx"
+    docx.Document().save(str(template))
+    template.chmod(0)
+    try:
+        said = build_error(tmp_path, lambda spec: spec.update(profile={"template": "house.docx"}))
+    finally:
+        template.chmod(0o600)
+    assert said == "profile.template: cannot read house.docx: Permission denied"
+
+
+def test_a_language_written_as_a_number_in_the_profile_is_refused_by_its_text(tmp_path):
+    said = build_error(tmp_path, lambda spec: spec.update(profile={"language": 5}))
+    assert said.startswith("unsupported language '5'")
+
+
+def test_a_number_of_thousands_of_digits_is_refused_wherever_it_is_written(tmp_path):
+    path = tmp_path / "doc.yaml"
+    path.write_text("document: {title: 0x" + "f" * 5000 + "}\nsections: []\n", encoding="utf-8")
+    with pytest.raises(BuildError) as raised:
+        build_document(path, tmp_path / "out.docx")
+    assert str(raised.value) == f"{path} is not valid YAML: a number has more than 4000 digits"

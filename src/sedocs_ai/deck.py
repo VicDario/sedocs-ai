@@ -426,8 +426,8 @@ class _Deck:
             if not isinstance(value["columns"], list) or not all(isinstance(row, list) for row in value["rows"]):
                 raise self._fail("'columns' is a list of headings and every row is a list of cells")
             count, widths, center = len(value["columns"]), value.get("widths"), value.get("center") or []
-            if widths is not None and not (isinstance(widths, list) and len(widths) == count and all(
-                    isinstance(w, (int, float)) and not isinstance(w, bool) and math.isfinite(w) and w > 0 for w in widths)):
+            if widths is not None and not (isinstance(widths, list) and len(widths) == count
+                                           and all(_is_share(w) for w in widths)):
                 raise self._fail("'widths' is one positive number per column")
             if not isinstance(center, list) or not all(
                     isinstance(c, int) and not isinstance(c, bool) and 0 <= c < count for c in center):
@@ -632,6 +632,16 @@ def spec_kind(path: str | Path) -> str:
     except (OSError, UnicodeDecodeError, yaml.YAMLError):
         return "document"
     return "deck" if isinstance(spec, dict) and "slides" in spec else "document"
+
+
+def _is_share(value) -> bool:
+    """A column width: a positive number that is not beyond the largest number a computer holds."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value) and value > 0
+    except OverflowError:
+        return False
 
 
 def load_deck_spec(path: str | Path) -> tuple[dict, Path]:

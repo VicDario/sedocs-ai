@@ -281,3 +281,40 @@ def test_init_writes_through_a_link_to_a_file_that_does_not_exist_yet(tmp_path):
     (tmp_path / "docs" / "project.yaml").symlink_to(tmp_path / "elsewhere.yaml")
     assert main(["init", str(tmp_path / "docs")]) == 0
     assert "project:" in (tmp_path / "elsewhere.yaml").read_text(encoding="utf-8")
+
+
+def test_check_ends_with_one_error_line_for_a_model_that_refers_to_itself(tmp_path, capsys):
+    (tmp_path / "project.yaml").write_text("project: {name: P}\nnotes: &x [*x]\n", encoding="utf-8")
+    assert main(["check", str(tmp_path / "project.yaml")]) == 1
+    printed = capsys.readouterr()
+    assert printed.err == f"error: {tmp_path / 'project.yaml'} is not valid YAML: a value refers to itself (an anchor is used inside its own value)\n"
+    assert printed.out == ""
+
+
+def test_init_with_force_puts_back_what_was_there_when_a_file_cannot_be_written(tmp_path, capsys):
+    (tmp_path / "project.yaml").write_text("mine", encoding="utf-8")
+    (tmp_path / "document.yaml").mkdir()
+    assert main(["init", str(tmp_path), "--force"]) == 1
+    printed = capsys.readouterr()
+    assert printed.err.startswith(f"error: cannot write {tmp_path / 'document.yaml'}: ") and printed.err.count("\n") == 1
+    assert printed.out == "" and (tmp_path / "project.yaml").read_text(encoding="utf-8") == "mine"
+    (tmp_path / "fresh").mkdir()
+    (tmp_path / "fresh" / "document.yaml").mkdir()
+    assert main(["init", str(tmp_path / "fresh"), "--force"]) == 1
+    assert not (tmp_path / "fresh" / "project.yaml").exists()
+
+
+def test_init_with_force_still_overwrites_both_files(tmp_path):
+    (tmp_path / "project.yaml").write_text("mine", encoding="utf-8")
+    (tmp_path / "document.yaml").write_text("mine", encoding="utf-8")
+    assert main(["init", str(tmp_path), "--force"]) == 0
+    assert "project:" in (tmp_path / "project.yaml").read_text(encoding="utf-8")
+    assert "mine" not in (tmp_path / "document.yaml").read_text(encoding="utf-8")
+
+
+def test_a_saved_use_case_diagram_refuses_a_title_that_is_true_or_false_and_a_place_too_large(tmp_path, capsys):
+    for options, problem in (({"title": True}, "'title' is text"),
+                             ({"positions": {"UC-1.01": [10 ** 400, 1]}}, "positions: 'UC-1.01' needs two numbers [x, y]")):
+        assert main(["check", str(model_with_diagram(tmp_path, module="M1", **options))]) == 1
+        printed = capsys.readouterr()
+        assert problem in printed.out + printed.err and "Traceback" not in printed.err

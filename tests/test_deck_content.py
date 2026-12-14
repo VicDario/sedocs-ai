@@ -376,3 +376,15 @@ def test_a_picture_whose_header_claims_an_enormous_size_is_refused(tmp_path):
                                         + png_chunk(b"IDAT", zlib.compress(b"\x00\xff\x00\x00")) + png_chunk(b"IEND", b""))
     said = error(tmp_path, [{"title": "Screen", "figure": {"path": "huge.png"}}])
     assert said.endswith("huge.png is not a picture PowerPoint can hold (use PNG or JPEG)")
+
+
+def test_a_width_too_large_to_be_a_number_is_refused_in_a_slide_table(tmp_path):
+    said = error(tmp_path, [{"title": "T", "table": {"columns": ["A", "B"], "rows": [["a", "b"]], "widths": [10 ** 400, 1]}}])
+    assert said == "slide 2 'T': 'widths' is one positive number per column"
+
+
+def test_a_deck_whose_title_is_a_number_builds_with_it_as_text(tmp_path):
+    path = tmp_path / "deck.yaml"
+    path.write_text(yaml.safe_dump({"deck": {**DECK, "title": 2026}, "slides": [{"title": "Goals", "text": "Why."}]}), encoding="utf-8")
+    prs = Presentation(str(build_deck(path, tmp_path / "out.pptx").output))
+    assert prs.core_properties.title == "2026" and "2026" in titles(prs)[0]

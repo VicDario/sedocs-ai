@@ -11,7 +11,7 @@ from docx.oxml.ns import qn
 
 from . import i18n
 from .docinfo import DocumentError, inspect_docx, open_docx, reading
-from .yamlfile import parse
+from .yamlfile import parse, why_unreadable
 
 HEADING = re.compile(r"(Heading|Ttulo|Titre|berschrift)\s?(\d)")
 
@@ -147,8 +147,12 @@ def _read_yaml(path, what: str):
     if not target.is_file():
         raise ReviewError(f"{what} file not found: {target}")
     try:
-        return parse(target.read_text(encoding="utf-8"))
-    except (yaml.YAMLError, OSError, UnicodeDecodeError) as exc:
+        text = target.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ReviewError(f"cannot read the {what} file {target}: {why_unreadable(exc)}") from exc
+    try:
+        return parse(text)
+    except yaml.YAMLError as exc:
         raise ReviewError(f"{what} file {target} is not valid YAML") from exc
 
 
