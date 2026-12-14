@@ -128,7 +128,7 @@ LAYERS = "\n".join(["a0: &a0 [hi, hi]"] + [f"a{i}: &a{i} [*a{i - 1}, *a{i - 1}]"
 @pytest.mark.parametrize("extra, reason", [
     ("notes: &x [*x]\n", "a value refers to itself"),
     ("notes: &x {again: {and_again: *x}}\n", "a value refers to itself"),
-    (LAYERS, "the values repeat one another too many times"),
+    (LAYERS, "the file holds too many values (more than 1000000, counting each use of an alias)"),
 ])
 def test_values_that_refer_to_themselves_or_repeat_without_end_are_a_model_error(tmp_path, extra, reason):
     path = tmp_path / "project.yaml"
@@ -143,3 +143,16 @@ def test_a_value_written_once_and_used_several_times_is_still_read(tmp_path):
     path.write_text("project: {name: P}\nactors:\n  - &desk {id: desk, name: Front desk}\n  - {id: vet, name: Vet}\n"
                     "shared: [*desk, *desk, [*desk, *desk]]\n", encoding="utf-8")
     assert load_project(path).data["shared"][2][1]["name"] == "Front desk"
+
+
+def test_the_most_values_a_file_may_hold_is_a_limit_with_or_without_aliases(tmp_path, monkeypatch):
+    from sedocs_ai import yamlfile
+
+    monkeypatch.setattr(yamlfile, "MOST_VALUES", 12)
+    path = tmp_path / "project.yaml"
+    path.write_text("project: {name: P}\nnotes: [1, 2, 3, 4, 5, 6, 7, 8]\n", encoding="utf-8")       # 12 values in all
+    assert load_project(path).data["notes"][-1] == 8
+    path.write_text("project: {name: P}\nnotes: [1, 2, 3, 4, 5, 6, 7, 8, 9]\n", encoding="utf-8")
+    with pytest.raises(ModelError) as raised:
+        load_project(path)
+    assert str(raised.value) == f"{path} is not valid YAML: the file holds too many values (more than 12, counting each use of an alias)"

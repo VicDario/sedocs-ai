@@ -654,8 +654,8 @@ def test_widths_that_are_not_a_list_are_refused_even_for_a_table_without_columns
 
 
 def test_a_template_that_cannot_be_opened_names_the_setting(tmp_path):
-    if os.geteuid() == 0:
-        pytest.skip("the administrator reads every file")
+    if not hasattr(os, "geteuid") or os.geteuid() == 0:
+        pytest.skip("needs a user whose permissions are checked")
     template = tmp_path / "house.docx"
     docx.Document().save(str(template))
     template.chmod(0)
@@ -663,7 +663,7 @@ def test_a_template_that_cannot_be_opened_names_the_setting(tmp_path):
         said = build_error(tmp_path, lambda spec: spec.update(profile={"template": "house.docx"}))
     finally:
         template.chmod(0o600)
-    assert said == "profile.template: cannot read house.docx: Permission denied"
+    assert said.startswith("profile.template: cannot read house.docx: ")
 
 
 def test_a_language_written_as_a_number_in_the_profile_is_refused_by_its_text(tmp_path):

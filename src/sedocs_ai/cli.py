@@ -100,7 +100,10 @@ def _init(args) -> int:
     # the first match is the setting; a comment after it also reads "language: en or es"
     texts = {name: (templates / name).read_text(encoding="utf-8").replace("language: en", f"language: {args.lang}", 1)
              for name in names}
-    before: dict[Path, bytes | None] = {}      # what each file written held, to put it back if a later one fails
+    written: list[str] = []
+    # What each file held before it was written, to put it back if a later one fails: its bytes, None for a file
+    # this run creates, and nothing at all for what cannot be put back (a device, a file that cannot be read).
+    before: dict[Path, bytes | None] = {}
     destination = target
     try:
         target.mkdir(parents=True, exist_ok=True)
@@ -110,21 +113,28 @@ def _init(args) -> int:
             return 1
         for name in names:
             destination = target / name
-            held = destination.read_bytes() if destination.is_file() else None
+            if not destination.exists():
+                before[destination] = None
+            elif destination.is_file():
+                try:
+                    before[destination] = destination.read_bytes()
+                except OSError:                 # it may be written and not read: overwritten as before, not put back
+                    pass
             destination.write_text(texts[name], encoding="utf-8")
-            before[destination] = held
+            written.append(str(destination))
     except OSError as exc:
+        lost = []
         for path, held in before.items():
             try:
-                if held is None:
-                    path.resolve().unlink()     # the file itself: a link that pointed to it stays as it was
-                else:
+                if held is not None:
                     path.write_bytes(held)
+                elif path.exists():
+                    path.resolve().unlink()     # the file itself: a link that pointed to it stays as it was
             except OSError:
-                pass
-        print(f"error: cannot write {destination}: {exc.strerror or exc}", file=sys.stderr)
+                lost.append(f"; {path} was overwritten and could not be put back" if held is not None
+                            else f"; {path} was created and could not be removed")
+        print(f"error: cannot write {destination}: {exc.strerror or exc}{''.join(lost)}", file=sys.stderr)
         return 1
-    written = [str(path) for path in before]
     print("created " + " and ".join(written))
     print("next: fill in the model, then run 'sedocs check project.yaml' and 'sedocs build document.yaml'")
     return 0

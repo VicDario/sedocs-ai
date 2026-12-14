@@ -1,3 +1,4 @@
+import os
 import shutil
 from pathlib import Path
 
@@ -318,3 +319,40 @@ def test_a_saved_use_case_diagram_refuses_a_title_that_is_true_or_false_and_a_pl
         assert main(["check", str(model_with_diagram(tmp_path, module="M1", **options))]) == 1
         printed = capsys.readouterr()
         assert problem in printed.out + printed.err and "Traceback" not in printed.err
+
+
+def test_init_with_force_still_overwrites_a_file_it_may_write_but_not_read(tmp_path):
+    if not hasattr(os, "geteuid") or os.geteuid() == 0:
+        pytest.skip("needs a user whose permissions are checked")
+    (tmp_path / "project.yaml").write_text("mine", encoding="utf-8")
+    (tmp_path / "project.yaml").chmod(0o200)
+    assert main(["init", str(tmp_path), "--force"]) == 0
+    (tmp_path / "project.yaml").chmod(0o600)
+    assert "project:" in (tmp_path / "project.yaml").read_text(encoding="utf-8")
+
+
+def test_init_with_force_removes_nothing_that_was_there_before_it_ran(tmp_path, capsys):
+    (tmp_path / "project.yaml").symlink_to(os.devnull)        # exists, takes the text, and is not a file of ours
+    (tmp_path / "document.yaml").mkdir()
+    assert main(["init", str(tmp_path), "--force"]) == 1
+    assert capsys.readouterr().err.count("\n") == 1
+    assert (tmp_path / "project.yaml").is_symlink() and os.path.exists(os.devnull)
+
+
+def test_init_says_so_when_a_file_cannot_be_put_back(tmp_path, capsys, monkeypatch):
+    from pathlib import Path as RealPath
+
+    (tmp_path / "project.yaml").write_text("mine", encoding="utf-8")
+    (tmp_path / "document.yaml").mkdir()
+    write_bytes = RealPath.write_bytes
+
+    def failing(self, data):
+        if self.name == "project.yaml":
+            raise OSError(28, "No space left on device")
+        return write_bytes(self, data)
+
+    monkeypatch.setattr(RealPath, "write_bytes", failing)
+    assert main(["init", str(tmp_path), "--force"]) == 1
+    printed = capsys.readouterr().err
+    assert printed.count("\n") == 1 and printed.startswith(f"error: cannot write {tmp_path / 'document.yaml'}: ")
+    assert printed.rstrip().endswith(f"{tmp_path / 'project.yaml'} was overwritten and could not be put back")
