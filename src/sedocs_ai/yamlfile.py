@@ -3,9 +3,25 @@ from __future__ import annotations
 
 import re
 
+import yaml
+
 # Characters XML cannot hold, so neither can a .docx, a .pptx or an SVG: the control characters other than tab,
 # line feed and carriage return, half of a surrogate pair, and the two code points Unicode never assigns.
 _UNWRITABLE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff￾￿]")
+
+
+class UnusableYaml(yaml.YAMLError):
+    """YAML that is well written but cannot become values."""
+
+
+def parse(text: str):
+    """`yaml.safe_load` whose every failure is a `yaml.YAMLError`, so one `except` of the caller covers them all."""
+    try:
+        return yaml.safe_load(text)
+    except ValueError as exc:              # a date that does not exist, such as 2027-02-30
+        raise UnusableYaml(f"a value cannot be read ({exc})") from exc
+    except RecursionError as exc:
+        raise UnusableYaml("the values are nested too deep") from exc
 
 
 def why_unreadable(exc: Exception) -> str:

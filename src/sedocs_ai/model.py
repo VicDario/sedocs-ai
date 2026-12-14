@@ -12,6 +12,7 @@ from typing import Any
 import yaml
 
 from . import i18n
+from .yamlfile import parse, unwritable
 
 
 TEST_LEVELS = ("unit", "integration", "system", "acceptance")
@@ -201,13 +202,16 @@ class Project:
 def load_project(path: str | Path) -> Project:
     path = Path(path)
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data = parse(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise ModelError(f"project model not found: {path}") from exc
     except (OSError, UnicodeDecodeError) as exc:
         raise ModelError(f"project model cannot be read: {path} ({exc})") from exc
     except yaml.YAMLError as exc:
         raise ModelError(f"{path} is not valid YAML: {exc}") from exc
+    said = unwritable(data)                 # it would reach a document, a deck or a drawing, and none can hold it
+    if said:
+        raise ModelError(f"{path}: {said}")
     return Project(data or {}, path)
 
 

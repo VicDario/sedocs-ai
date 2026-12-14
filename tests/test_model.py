@@ -84,3 +84,38 @@ def test_context_flows_with_unknown_keys_are_errors(example_data):
     example_data["context"]["flows"].append({"actor": "receptionist", "direction": "in", "label": "Client",
                                              "pet and appointment data": None})
     assert "unknown-key" in codes(validate(Project(example_data)), "error")
+
+
+# ---------------------------------------------------------------------- files the parser reads but cannot use
+@pytest.mark.parametrize("text, reason", [
+    ("project: {name: P}\nplan: {start: 2027-02-30, tasks: [{id: a, name: A, duration: 1}]}\n", "a value cannot be read"),
+    ("project: {name: P}\nactors: [{id: a, name: A, description: 0000-01-01}]\n", "a value cannot be read"),
+    ("project: {name: P}\nnotes: " + "[" * 3000 + "]" * 3000 + "\n", "the values are nested too deep"),
+])
+def test_yaml_that_cannot_become_values_is_a_model_error(tmp_path, text, reason):
+    path = tmp_path / "project.yaml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ModelError) as raised:
+        load_project(path)
+    assert str(raised.value).startswith(f"{path} is not valid YAML: {reason}")
+
+
+@pytest.mark.parametrize("text, where, code", [
+    ('project: {name: P}\nactors: [{id: a, name: "A\\0B"}]\n', "actors[0].name", "U+0000"),
+    ('project: {name: "Clinic\\e"}\n', "project.name", "U+001B"),
+    ('project: {name: P}\nuse_cases: [{id: U1, name: One, main_flow: ["ok", "second\\fpage"]}]\n', "use_cases[0].main_flow[1]", "U+000C"),
+    ('project: {name: P}\nactors: [{id: a, name: "A\\ud800"}]\n', "actors[0].name", "U+D800"),
+])
+def test_a_character_no_output_can_hold_is_a_model_error_that_names_its_place(tmp_path, text, where, code):
+    path = tmp_path / "project.yaml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ModelError) as raised:
+        load_project(path)
+    assert str(raised.value) == f"{path}: the text at {where} holds {code}, a character a document cannot hold; remove it"
+
+
+def test_tabs_and_line_breaks_in_a_model_are_kept(tmp_path):
+    path = tmp_path / "project.yaml"
+    path.write_text('project: {name: P}\nactors: [{id: a, name: "Front\\tdesk", description: "one\\ntwo"}]\n', encoding="utf-8")
+    actor = load_project(path).actors[0]
+    assert (actor["name"], actor["description"]) == ("Front\tdesk", "one\ntwo")

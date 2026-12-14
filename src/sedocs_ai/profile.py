@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from .yamlfile import unwritable, why_unreadable
+from .yamlfile import parse, unwritable, why_unreadable
 
 DEFAULT: dict = {
     "name": "default",
@@ -65,7 +65,7 @@ def load_profile(ref, base_dir: Path) -> dict:
         if not path.is_file():
             raise ProfileError(f"profile not found: {path}")
         try:
-            extra = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            extra = parse(path.read_text(encoding="utf-8")) or {}
         except (OSError, UnicodeDecodeError) as exc:
             raise ProfileError(f"cannot read {path}: {why_unreadable(exc)}") from exc
         except yaml.YAMLError as exc:

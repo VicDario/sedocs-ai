@@ -677,7 +677,8 @@ def test_malformed_values_at_every_level_only_raise_review_error(spec_doc):
 
 
 @pytest.mark.parametrize("text", ["- a\n- b", "[1, 2]", "42", "null", "{criteria: 3}", "criteria:\n  - [x]", "!!python/object:os.system {}",
-                                  "﻿criteria: []", "a: &x [*x]"])
+                                  "﻿criteria: []", "a: &x [*x]", "criteria: [{id: a, due: 2027-02-30}]",
+                                  "criteria: " + "[" * 3000 + "]" * 3000])
 def test_rubric_and_judgment_files_with_odd_yaml_only_raise_review_error(text, tmp_path):
     path = tmp_path / "odd.yaml"
     path.write_text(text, encoding="utf-8")

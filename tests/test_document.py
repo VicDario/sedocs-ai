@@ -331,3 +331,15 @@ def test_tabs_and_line_breaks_in_the_text_are_kept(tmp_path):
     document = docx.Document(str(report.output))
     assert any(p.text == "one\ttwo" for p in document.paragraphs)
     assert [t for t in document.tables if t.cell(0, 0).text == "Day"][0].cell(1, 0).text == "Monday\nmorning"
+
+
+def test_a_date_that_does_not_exist_is_reported_as_invalid_yaml(tmp_path):
+    path = write_spec(tmp_path, base_spec())
+    path.write_text(path.read_text(encoding="utf-8").replace("date: '2026-03-02'", "date: 2026-02-30"), encoding="utf-8")
+    assert "date: 2026-02-30" in path.read_text(encoding="utf-8")
+    with pytest.raises(BuildError) as raised:
+        build_document(path, tmp_path / "out.docx")
+    assert str(raised.value).startswith(f"{path} is not valid YAML: a value cannot be read")
+    (tmp_path / "house.yaml").write_text("cover: {organization: 2026-02-30}\n", encoding="utf-8")
+    assert build_error(tmp_path, lambda s: s.__setitem__("profile", "house.yaml")).startswith(
+        f"{tmp_path / 'house.yaml'} is not valid YAML: a value cannot be read")

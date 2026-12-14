@@ -28,7 +28,7 @@ from .document import INLINE, MODEL_BLOCKS, BuildError, _Builder, refuse_unwrita
 from .raster import RenderError
 from .svg import CHAR_W, CHAR_W_BOLD, drawn_width
 from .usecase import DiagramError
-from .yamlfile import why_unreadable
+from .yamlfile import parse, why_unreadable
 
 SIZES = {"16:9": (13.333, 7.5), "4:3": (10.0, 7.5)}        # inches
 MARGIN = 0.6                    # left and right of every slide, inches
@@ -627,7 +627,7 @@ class _Deck:
 def spec_kind(path: str | Path) -> str:
     """'deck' for a spec with slides, 'document' otherwise; a file that cannot be read counts as a document spec."""
     try:
-        spec = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        spec = parse(Path(path).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, yaml.YAMLError):
         return "document"
     return "deck" if isinstance(spec, dict) and "slides" in spec else "document"
@@ -636,7 +636,7 @@ def spec_kind(path: str | Path) -> str:
 def load_deck_spec(path: str | Path) -> tuple[dict, Path]:
     path = Path(path)
     try:
-        spec = yaml.safe_load(path.read_text(encoding="utf-8"))
+        spec = parse(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise BuildError(f"deck spec not found: {path}") from exc
     except (OSError, UnicodeDecodeError) as exc:

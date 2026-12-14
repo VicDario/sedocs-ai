@@ -31,7 +31,7 @@ from .model import TEST_LEVELS, TEST_PRIORITIES, ModelError, Project, load_proje
 from .profile import ProfileError, load_profile
 from .raster import RenderError, png_size, svg_to_png
 from .usecase import DiagramError, render_use_case_diagram
-from .yamlfile import unwritable, why_unreadable
+from .yamlfile import parse, unwritable, why_unreadable
 
 INLINE = re.compile(r"(\{cite:[^}]+\}|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)")
 PLACEHOLDERS = ("title", "project", "organization", "responsible", "date", "version", "status")
@@ -1066,7 +1066,7 @@ def refuse_unwritable(spec, path: Path) -> None:
 def load_spec(path: str | Path) -> tuple[dict, Path]:
     path = Path(path)
     try:
-        spec = yaml.safe_load(path.read_text(encoding="utf-8"))
+        spec = parse(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise BuildError(f"document spec not found: {path}") from exc
     except (OSError, UnicodeDecodeError) as exc:

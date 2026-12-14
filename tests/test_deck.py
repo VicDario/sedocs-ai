@@ -330,3 +330,12 @@ def test_a_character_a_deck_cannot_hold_is_named_with_its_place(tmp_path, slide,
     said = error(tmp_path, slides=[slide])
     assert said.startswith(f"{tmp_path / 'deck.yaml'}: the text at {where} holds U+00")
     assert said.endswith(", a character a document cannot hold; remove it")
+
+
+def test_a_date_that_does_not_exist_in_a_deck_spec_is_reported_as_invalid_yaml(tmp_path):
+    path = tmp_path / "deck.yaml"
+    path.write_text("deck: {title: Kickoff, responsible: Jane Doe, date: 2027-02-30}\nslides:\n  - {title: Goals, bullets: [a]}\n",
+                    encoding="utf-8")
+    with pytest.raises(BuildError) as raised:
+        build_deck(path, tmp_path / "out.pptx")
+    assert str(raised.value).startswith(f"{path} is not valid YAML: a value cannot be read")
